@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { Avatar, Loading } from "../components/ui";
+import { PreferencePills } from "../components/Preferences";
 
 type Review = { id: string; rating: number; tags: string[]; comment: string | null; created_at: string; reviewer: { display_name: string } | null };
 type Stats = { avg_rating: number | null; review_count: number; completed_trades: number };
@@ -57,6 +58,7 @@ export default function Trader() {
         <div className="card grow center"><div className="display" style={{ fontSize: 24, fontWeight: 700 }}>{stats?.completed_trades ?? 0}</div><span className="tiny muted">Trades</span></div>
         <div className="card grow center"><div className="display" style={{ fontSize: 24, fontWeight: 700 }}>{stats?.review_count ?? 0}</div><span className="tiny muted">Reviews</span></div>
       </div>
+      <section className="stack"><h2>Open to trading for</h2><PreferencePills userId={id} empty="No set or era preferences yet." /></section>
       {profile && profile.id !== id && <Link to={`/trade/new/${id}`} className="btn block">Start a trade</Link>}
       <section className="stack"><h2>Reviews</h2><Reviews userId={id} /></section>
     </>

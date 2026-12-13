@@ -4,6 +4,7 @@ import { useAuth } from "../lib/auth";
 import { COUNTIES, type County } from "../lib/types";
 import { ErrorBox } from "../components/ui";
 import { Reviews } from "./Trader";
+import { PreferencesEditor } from "../components/Preferences";
 
 export default function Profile() {
   const { profile, refreshProfile, session } = useAuth();
@@ -15,6 +16,10 @@ export default function Profile() {
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (window.location.hash === "#prefs") setTimeout(() => document.getElementById("prefs")?.scrollIntoView({ behavior: "smooth" }), 300);
+  }, []);
 
   useEffect(() => {
     if (!profile) return;
@@ -73,6 +78,11 @@ export default function Profile() {
         {saved && <p className="small" role="status" style={{ color: "var(--green)" }}>Saved.</p>}
         <button className="btn block" disabled={busy}>{busy ? "Saving…" : "Save profile"}</button>
       </form>
+
+      <section className="card stack" id="prefs" style={{ scrollMarginTop: 72 }}>
+        <h2>Trade preferences</h2>
+        <PreferencesEditor userId={profile.id} />
+      </section>
 
       <section className="stack">
         <h2>Your reviews</h2>

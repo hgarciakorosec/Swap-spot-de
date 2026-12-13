@@ -3,17 +3,85 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { supabase } from "../lib/supabase";
 import { profileReady, useAuth } from "../lib/auth";
 import { CONDITION_NAMES, SPOT_KIND, estValue, money, type Card, type Condition, type Spot } from "../lib/types";
+import { loadPrefs, loadSets, prefHit, prefLabel, type CardSet, type Pref } from "../lib/prefs";
 import { Avatar, ErrorBox, Loading, Stars, Thumb } from "../components/ui";
 
 type Have = { id: string; user_id: string; condition: Condition; quantity: number; card: Card };
 type Stats = { avg_rating: number | null; review_count: number; completed_trades: number };
+type Filter = "wants" | "prefs" | "all";
+type Tagged = Have & { wanted: boolean; prefHit: string | null };
 
 function nextSaturday2pm() {
   const d = new Date();
   d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7 || 7));
-  d.setHours(14, 0, 0, 0);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T14:00`;
+}
+
+const sectionLabel = { fontFamily: "Inter", letterSpacing: "0.06em", textTransform: "uppercase" as const, fontWeight: 700, fontSize: 13 };
+
+/** One side of the trade: filter tabs (wants / preferences / all), optional narrowing by a single preference, and the card list. */
+function Side(props: {
+  title: string; whose: string; items: Tagged[]; sel: Set<string>; onToggle: (id: string) => void;
+  prefs: Pref[]; setsById: Map<string, CardSet>; prices: Map<string, number | null>; empty: string; initial: Filter;
+}) {
+  const { title, whose, items, sel, onToggle, prefs, setsById, prices, empty, initial } = props;
+  const [filter, setFilter] = useState<Filter>(initial);
+  const [onePref, setOnePref] = useState<string>("");
+  useEffect(() => setFilter(initial), [initial]);
+
+  const wantsN = items.filter((h) => h.wanted).length;
+  const prefsN = items.filter((h) => h.prefHit).length;
+  const matchesOnePref = (h: Tagged) => {
+    if (!onePref) return true;
+    const p = prefs.find((x) => x.id === onePref);
+    if (!p) return true;
+    const set = setsById.get(h.card.set_id);
+    return p.kind === "set" ? h.card.set_id === p.value : set?.series === p.value;
+  };
+  const shown = items.filter((h) =>
+    sel.has(h.id) ||
+    (filter === "wants" && h.wanted) ||
+    (filter === "prefs" && h.prefHit && matchesOnePref(h)) ||
+    filter === "all");
+
+  return (
+    <section className="stack">
+      <h2 className="muted" style={sectionLabel}>{title}</h2>
+      {items.length === 0 ? <p className="small muted">{empty}</p> : (
+        <>
+          <div className="seg" role="tablist" aria-label={`Filter ${title.toLowerCase()}`}>
+            <button role="tab" aria-selected={filter === "wants"} onClick={() => setFilter("wants")}>{whose} wants · {wantsN}</button>
+            <button role="tab" aria-selected={filter === "prefs"} onClick={() => setFilter("prefs")}>{whose} prefs · {prefsN}</button>
+            <button role="tab" aria-selected={filter === "all"} onClick={() => setFilter("all")}>All · {items.length}</button>
+          </div>
+          {filter === "prefs" && prefs.length > 1 && (
+            <div className="chips">
+              <button className="chip" aria-pressed={!onePref} onClick={() => setOnePref("")}>All preferences</button>
+              {prefs.map((p) => <button key={p.id} className="chip" aria-pressed={onePref === p.id} onClick={() => setOnePref(p.id)}>{prefLabel(p, setsById)}</button>)}
+            </div>
+          )}
+          {filter === "prefs" && prefs.length === 0 && <p className="small muted">{whose === "Their" ? "They haven't" : "You haven't"} set any era or set preferences.</p>}
+          {shown.length === 0 && filter !== "all" && <p className="small muted">Nothing here. Try another filter.</p>}
+          <div className="stack" style={{ gap: 8 }}>
+            {shown.map((h) => (
+              <button key={h.id} type="button" className="select-item" aria-pressed={sel.has(h.id)} onClick={() => onToggle(h.id)}>
+                <span className="check" aria-hidden="true">{sel.has(h.id) && <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><path d="m5 12 5 5 9-10" /></svg>}</span>
+                <Thumb card={h.card} />
+                <span className="grow stack" style={{ gap: 3 }}>
+                  <span className="bold ellipsis">{h.card.name}</span>
+                  <span className="small muted ellipsis">{h.card.set_name} · {CONDITION_NAMES[h.condition]}</span>
+                  {h.wanted ? <span className="pill green" style={{ alignSelf: "flex-start" }}>On {whose.toLowerCase()} want list</span>
+                    : h.prefHit ? <span className="pill blue" style={{ alignSelf: "flex-start" }}>Fits {whose.toLowerCase()} prefs: {h.prefHit}</span> : null}
+                </span>
+                <span className="bold small">{money(estValue(prices.get(h.card.id), h.condition))}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </section>
+  );
 }
 
 export default function NewTrade() {
@@ -25,6 +93,11 @@ export default function NewTrade() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [theirs, setTheirs] = useState<Have[]>([]);
   const [mine, setMine] = useState<Have[]>([]);
+  const [myWants, setMyWants] = useState<Set<string>>(new Set());
+  const [theirWants, setTheirWants] = useState<Set<string>>(new Set());
+  const [myPrefs, setMyPrefs] = useState<Pref[]>([]);
+  const [theirPrefs, setTheirPrefs] = useState<Pref[]>([]);
+  const [setsById, setSetsById] = useState<Map<string, CardSet>>(new Map());
   const [prices, setPrices] = useState<Map<string, number | null>>(new Map());
   const [get, setGet] = useState<Set<string>>(new Set());
   const [give, setGive] = useState<Set<string>>(new Set());
@@ -44,26 +117,38 @@ export default function NewTrade() {
       const { data: st } = await supabase.rpc("trader_stats", { p_user: userId });
       setStats((st as Stats[] | null)?.[0] ?? null);
       const sel = "id, user_id, condition, quantity, card:cards(*)";
-      const [{ data: t }, { data: m }, { data: myWants }, { data: theirWants }, { data: sp }] = await Promise.all([
+      const [{ data: t }, { data: m }, { data: mw }, { data: tw }, { data: sp }, mp, tp, sets] = await Promise.all([
         supabase.from("haves").select(sel).eq("user_id", userId),
         supabase.from("haves").select(sel).eq("user_id", profile.id),
         supabase.from("wants").select("card_id").eq("user_id", profile.id),
         supabase.from("wants").select("card_id").eq("user_id", userId),
         supabase.from("meetup_spots").select("id, name, kind, address, town, county, phone, hours_note").order("county").order("town"),
+        loadPrefs(profile.id), loadPrefs(userId), loadSets(),
       ]);
       const tl = (t ?? []) as unknown as Have[];
       const ml = (m ?? []) as unknown as Have[];
+      const mwS = new Set((mw ?? []).map((w) => w.card_id));
+      const twS = new Set((tw ?? []).map((w) => w.card_id));
       setTheirs(tl); setMine(ml); setSpots((sp ?? []) as Spot[]);
+      setMyWants(mwS); setTheirWants(twS); setMyPrefs(mp); setTheirPrefs(tp);
+      setSetsById(new Map(sets.map((s) => [s.id, s])));
       const ids = [...new Set([...tl, ...ml].map((h) => h.card.id))];
       const { data: p } = ids.length ? await supabase.from("card_market").select("card_id, market").in("card_id", ids) : { data: [] };
       setPrices(new Map((p ?? []).map((x: { card_id: string; market: number | null }) => [x.card_id, x.market])));
-      const mw = new Set((myWants ?? []).map((w) => w.card_id));
-      const tw = new Set((theirWants ?? []).map((w) => w.card_id));
       const pre = params.get("get");
-      setGet(new Set(tl.filter((h) => mw.has(h.card.id) || h.id === pre).map((h) => h.id)));
-      setGive(new Set(ml.filter((h) => tw.has(h.card.id)).map((h) => h.id)));
+      // Only exact wants are pre-selected; preference matches are shown as suggestions.
+      setGet(new Set(tl.filter((h) => mwS.has(h.card.id) || h.id === pre).map((h) => h.id)));
+      setGive(new Set(ml.filter((h) => twS.has(h.card.id)).map((h) => h.id)));
     })();
   }, [profile, userId, params]);
+
+  const tag = (list: Have[], wants: Set<string>, prefs: Pref[]): Tagged[] =>
+    list.map((h) => ({ ...h, wanted: wants.has(h.card.id), prefHit: wants.has(h.card.id) ? null : prefHit(prefs, h.card.set_id, setsById) }))
+      .sort((a, b) => Number(b.wanted) - Number(a.wanted) || Number(!!b.prefHit) - Number(!!a.prefHit));
+  const theirTagged = useMemo(() => tag(theirs, myWants, myPrefs), [theirs, myWants, myPrefs, setsById]); // eslint-disable-line react-hooks/exhaustive-deps
+  const myTagged = useMemo(() => tag(mine, theirWants, theirPrefs), [mine, theirWants, theirPrefs, setsById]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const initialFor = (items: Tagged[]): Filter => items.some((h) => h.wanted) ? "wants" : items.some((h) => h.prefHit) ? "prefs" : "all";
 
   const value = (list: Have[], sel: Set<string>) =>
     list.filter((h) => sel.has(h.id)).reduce((s, h) => s + (estValue(prices.get(h.card.id), h.condition) ?? 0), 0);
@@ -106,23 +191,6 @@ export default function NewTrade() {
   const ready = profileReady(profile);
   const canSend = ready && get.size > 0 && give.size > 0 && !!spot && !!when && !busy;
 
-  const List = ({ list, sel, onToggle, empty }: { list: Have[]; sel: Set<string>; onToggle: (id: string) => void; empty: string }) =>
-    list.length === 0 ? <p className="small muted">{empty}</p> : (
-      <div className="stack" style={{ gap: 8 }}>
-        {list.map((h) => (
-          <button key={h.id} type="button" className="select-item" aria-pressed={sel.has(h.id)} onClick={() => onToggle(h.id)}>
-            <span className="check" aria-hidden="true">{sel.has(h.id) && <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><path d="m5 12 5 5 9-10" /></svg>}</span>
-            <Thumb card={h.card} />
-            <span className="grow stack" style={{ gap: 2 }}>
-              <span className="bold ellipsis">{h.card.name}</span>
-              <span className="small muted ellipsis">{h.card.set_name} · {CONDITION_NAMES[h.condition]}</span>
-            </span>
-            <span className="bold small">{money(estValue(prices.get(h.card.id), h.condition))}</span>
-          </button>
-        ))}
-      </div>
-    );
-
   return (
     <>
       <h1>Build your trade</h1>
@@ -135,16 +203,22 @@ export default function NewTrade() {
         <Stars value={stats?.avg_rating ?? null} />
       </Link>
 
+      {theirPrefs.length > 0 && (
+        <div className="card stack" style={{ gap: 8 }}>
+          <span className="small bold">{other.display_name} is also open to</span>
+          <div className="chips">{theirPrefs.map((p) => <span key={p.id} className="pill blue">{prefLabel(p, setsById)}</span>)}</div>
+          <span className="tiny muted">Cards you have from these are marked below so you can suggest them.</span>
+        </div>
+      )}
+
       {!ready && <Link to="/profile" className="notice">Confirm your age on your profile before sending a trade.</Link>}
 
-      <section className="stack">
-        <h2 className="tiny muted" style={{ fontFamily: "Inter", letterSpacing: "0.06em", textTransform: "uppercase", fontWeight: 700, fontSize: 13 }}>You get</h2>
-        <List list={theirs} sel={get} onToggle={(id) => toggle(get, id, setGet)} empty={`${other.display_name} hasn't listed any cards yet.`} />
-      </section>
-      <section className="stack">
-        <h2 className="tiny muted" style={{ fontFamily: "Inter", letterSpacing: "0.06em", textTransform: "uppercase", fontWeight: 700, fontSize: 13 }}>You give</h2>
-        <List list={mine} sel={give} onToggle={(id) => toggle(give, id, setGive)} empty="Your haves list is empty. Add cards from search first." />
-      </section>
+      <Side title="You get" whose="Your" items={theirTagged} sel={get} onToggle={(id) => toggle(get, id, setGet)}
+        prefs={myPrefs} setsById={setsById} prices={prices} initial={initialFor(theirTagged)}
+        empty={`${other.display_name} hasn't listed any cards yet.`} />
+      <Side title="You give" whose="Their" items={myTagged} sel={give} onToggle={(id) => toggle(give, id, setGive)}
+        prefs={theirPrefs} setsById={setsById} prices={prices} initial={initialFor(myTagged)}
+        empty="Your haves list is empty. Add cards from search first." />
 
       <div className="card stack">
         <div className="between small muted"><span>You give <b style={{ color: "var(--ink)" }}>{money(giveV)}</b></span><span>You get <b style={{ color: "var(--ink)" }}>{money(getV)}</b></span></div>

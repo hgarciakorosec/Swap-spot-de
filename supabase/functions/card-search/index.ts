@@ -21,7 +21,9 @@ type PriceRow = {
 
 const num = (v: unknown) => (typeof v === "number" && isFinite(v) ? Math.round(v * 100) / 100 : null);
 
-async function fromPokemonTcg(q: string): Promise<{ cards: CardRow[]; prices: PriceRow[] }> {
+type SetRow = { id: string; name: string; series: string; release_date: string | null; logo: string | null; symbol: string | null };
+
+async function fromPokemonTcg(q: string): Promise<{ cards: CardRow[]; prices: PriceRow[]; sets: SetRow[] }> {
   const key = Deno.env.get("POKEMONTCG_API_KEY");
   const safe = q.replace(/["\\]/g, "").trim();
   const query = /^[a-z0-9]+-[a-z0-9]+$/i.test(safe) ? `id:${safe}` : `name:"${safe}*"`;
@@ -32,7 +34,15 @@ async function fromPokemonTcg(q: string): Promise<{ cards: CardRow[]; prices: Pr
   const body = await res.json();
   const cards: CardRow[] = [];
   const prices: PriceRow[] = [];
+  const sets = new Map<string, SetRow>();
   for (const c of body.data ?? []) {
+    if (c.set?.id && c.set?.series) {
+      sets.set(c.set.id, {
+        id: c.set.id, name: c.set.name, series: c.set.series,
+        release_date: c.set.releaseDate ? String(c.set.releaseDate).replaceAll("/", "-") : null,
+        logo: c.set.images?.logo ?? null, symbol: c.set.images?.symbol ?? null,
+      });
+    }
     cards.push({
       id: c.id, name: c.name, set_id: c.set?.id ?? "", set_name: c.set?.name ?? "",
       number: String(c.number ?? ""), rarity: c.rarity ?? null,
@@ -43,7 +53,7 @@ async function fromPokemonTcg(q: string): Promise<{ cards: CardRow[]; prices: Pr
       prices.push({ card_id: c.id, variant, low: num(v.low), mid: num(v.mid), market: num(v.market), high: num(v.high), source: "pokemontcg.io" });
     }
   }
-  return { cards, prices };
+  return { cards, prices, sets: [...sets.values()] };
 }
 
 async function fromTcgdex(q: string): Promise<{ cards: CardRow[]; prices: PriceRow[] }> {
@@ -83,7 +93,7 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: "Type at least 2 letters" }), { status: 400, headers: { ...cors, "Content-Type": "application/json" } });
     }
 
-    let result: { cards: CardRow[]; prices: PriceRow[] };
+    let result: { cards: CardRow[]; prices: PriceRow[]; sets?: SetRow[] };
     let source = "pokemontcg.io";
     try {
       result = await fromPokemonTcg(term);
@@ -94,6 +104,10 @@ Deno.serve(async (req) => {
     }
 
     const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    if (result.sets?.length) {
+      const { error } = await admin.from("card_sets").upsert(result.sets.map((s) => ({ ...s, updated_at: new Date().toISOString() })));
+      if (error) console.warn("set upsert failed", error.message);
+    }
     if (result.cards.length) {
       const { error } = await admin.from("cards").upsert(result.cards.map((c) => ({ ...c, updated_at: new Date().toISOString() })));
       if (error) throw error;

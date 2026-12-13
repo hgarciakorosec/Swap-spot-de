@@ -5,7 +5,16 @@ import { profileReady, useAuth } from "../lib/auth";
 import type { Card } from "../lib/types";
 import { Avatar, CardTile, Loading } from "../components/ui";
 
-type Match = { user_id: string; display_name: string; town: string | null; they_have_my_wants: number; i_have_their_wants: number };
+type Match = {
+  user_id: string; display_name: string; town: string | null;
+  they_have_my_wants: number; i_have_their_wants: number; they_have_my_prefs: number; i_have_their_prefs: number;
+};
+const isTwoWay = (m: Match) => m.they_have_my_wants + m.they_have_my_prefs > 0 && m.i_have_their_wants + m.i_have_their_prefs > 0;
+function summary(m: Match) {
+  const get = [m.they_have_my_wants && `${m.they_have_my_wants} of your wants`, m.they_have_my_prefs && `${m.they_have_my_prefs} in your preferred sets`].filter(Boolean).join(" + ");
+  const give = [m.i_have_their_wants && `${m.i_have_their_wants} of their wants`, m.i_have_their_prefs && `${m.i_have_their_prefs} in their preferred sets`].filter(Boolean).join(" + ");
+  return [get && `Has ${get}`, give && `you have ${give}`].filter(Boolean).join(" · ");
+}
 type Want = { id: string; card: Card | null; price: { market: number | null } | null };
 
 export default function Home() {
@@ -26,7 +35,7 @@ export default function Home() {
       });
   }, [profile]);
 
-  const both = matches?.filter((m) => m.they_have_my_wants > 0 && m.i_have_their_wants > 0).length ?? 0;
+  const both = matches?.filter(isTwoWay).length ?? 0;
 
   return (
     <>
@@ -40,6 +49,7 @@ export default function Home() {
           {profile ? `Hi ${profile.display_name.split(" ")[0]}.` : "Hi."} {matches?.length ? "Traders near you have cards you want." : "Add cards to start matching."}
         </h1>
         <p className="sub">Add what you have and what you want. We'll find traders who fit both ways.</p>
+        <Link to="/profile#prefs" className="small bold" style={{ color: "var(--gold)" }}>Open to whole sets or eras? Set your trade preferences</Link>
       </div>
 
       <section className="stack">
@@ -50,13 +60,13 @@ export default function Home() {
             <Link to="/search" className="btn small">Find cards</Link>
           </div>
         ) : matches.map((m) => {
-          const fair = m.they_have_my_wants > 0 && m.i_have_their_wants > 0;
+          const fair = isTwoWay(m);
           return (
             <Link key={m.user_id} to={`/trade/new/${m.user_id}`} className="card row" style={{ color: "var(--ink)" }}>
               <Avatar name={m.display_name} id={m.user_id} />
               <div className="grow stack" style={{ gap: 3 }}>
                 <span className="bold">{m.display_name}</span>
-                <span className="small muted">Has {m.they_have_my_wants} of your wants · wants {m.i_have_their_wants} of yours</span>
+                <span className="small muted">{summary(m)}</span>
                 {m.town && <span className="tiny muted">{m.town}</span>}
               </div>
               <span className={`pill ${fair ? "green" : "amber"}`}>{fair ? "Two-way" : "One-way"}</span>

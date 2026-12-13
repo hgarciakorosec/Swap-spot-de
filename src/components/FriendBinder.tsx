@@ -3,9 +3,10 @@ import { Link } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { CONDITION_NAMES, estValue, money, type Card, type Condition } from "../lib/types";
-import { Loading, Thumb } from "./ui";
+import { Loading, PrintingBadges, Thumb } from "./ui";
+import { loadPrintingPrices, printingPrice, type Edition, type Finish, type Printing, type Stamp } from "../lib/printing";
 
-type Row = { id: string; condition?: Condition; min_condition?: Condition; card: Card | null };
+type Row = { id: string; condition?: Condition; min_condition?: Condition; edition?: Edition | null; finish?: Finish | null; stamp?: Stamp | null; card: Card | null };
 
 /** A friend's full haves and wants, shown only once you're friends. */
 export function FriendBinder({ userId, name }: { userId: string; name: string }) {
@@ -13,7 +14,7 @@ export function FriendBinder({ userId, name }: { userId: string; name: string })
   const [isFriend, setIsFriend] = useState<boolean | null>(null);
   const [tab, setTab] = useState<"haves" | "wants">("haves");
   const [rows, setRows] = useState<Row[] | null>(null);
-  const [prices, setPrices] = useState<Map<string, number | null>>(new Map());
+  const [prices, setPrices] = useState<Map<string, Printing[]>>(new Map());
   const [myWants, setMyWants] = useState<Set<string>>(new Set());
   const [myHaves, setMyHaves] = useState<Set<string>>(new Set());
 
@@ -34,13 +35,12 @@ export function FriendBinder({ userId, name }: { userId: string; name: string })
   useEffect(() => {
     if (!isFriend) return;
     setRows(null);
-    const sel = tab === "haves" ? "id, condition, card:cards(*)" : "id, min_condition, card:cards(*)";
+    const sel = tab === "haves" ? "id, condition, edition, finish, stamp, card:cards(*)" : "id, min_condition, edition, finish, card:cards(*)";
     supabase.from(tab).select(sel).eq("user_id", userId).order("created_at", { ascending: false }).limit(200)
       .then(async ({ data }) => {
         const list = ((data ?? []) as unknown as Row[]).filter((r) => r.card);
         const ids = [...new Set(list.map((r) => r.card!.id))];
-        const { data: p } = ids.length ? await supabase.from("card_market").select("card_id, market").in("card_id", ids) : { data: [] };
-        setPrices(new Map((p ?? []).map((x: { card_id: string; market: number | null }) => [x.card_id, x.market])));
+        setPrices(await loadPrintingPrices(ids));
         setRows(list);
       });
   }, [isFriend, tab, userId]);
@@ -70,9 +70,10 @@ export function FriendBinder({ userId, name }: { userId: string; name: string })
                 <span className="grow stack" style={{ gap: 3 }}>
                   <span className="bold ellipsis">{c.name}</span>
                   <span className="small muted ellipsis">{c.set_name} · {tab === "haves" ? CONDITION_NAMES[r.condition!] : `Accepts ${r.min_condition} or better`}</span>
+                  <PrintingBadges edition={r.edition} finish={r.finish} stamp={r.stamp} any={tab === "wants"} />
                   {tag && <span className={`pill ${tag.cls}`} style={{ alignSelf: "flex-start" }}>{tag.text}</span>}
                 </span>
-                <span className="bold small">{money(tab === "haves" ? estValue(prices.get(c.id), r.condition!) : prices.get(c.id))}</span>
+                <span className="bold small">{money(tab === "haves" ? estValue(printingPrice(prices.get(c.id), r.edition, r.finish), r.condition!) : printingPrice(prices.get(c.id), r.edition, r.finish))}</span>
               </Link>
             );
           })}

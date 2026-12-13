@@ -3,27 +3,27 @@ import { Link, useSearchParams } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { CONDITION_NAMES, estValue, money, type Card, type Condition } from "../lib/types";
-import { Loading, Thumb } from "../components/ui";
+import { Loading, PrintingBadges, Thumb } from "../components/ui";
+import { loadPrintingPrices, printingPrice, type Edition, type Finish, type Printing, type Stamp } from "../lib/printing";
 
-type Row = { id: string; condition?: Condition; min_condition?: Condition; quantity?: number; card: Card | null };
+type Row = { id: string; condition?: Condition; min_condition?: Condition; quantity?: number; edition?: Edition | null; finish?: Finish | null; stamp?: Stamp | null; card: Card | null };
 
 export default function Binder() {
   const { profile } = useAuth();
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") === "wants" ? "wants" : "haves";
   const [rows, setRows] = useState<Row[] | null>(null);
-  const [prices, setPrices] = useState<Map<string, number | null>>(new Map());
+  const [prices, setPrices] = useState<Map<string, Printing[]>>(new Map());
   const [counts, setCounts] = useState({ haves: 0, wants: 0 });
 
   const load = useCallback(async () => {
     if (!profile) return;
     setRows(null);
-    const sel = tab === "haves" ? "id, condition, quantity, card:cards(*)" : "id, min_condition, card:cards(*)";
+    const sel = tab === "haves" ? "id, condition, quantity, edition, finish, stamp, card:cards(*)" : "id, min_condition, edition, finish, card:cards(*)";
     const { data } = await supabase.from(tab).select(sel).eq("user_id", profile.id).order("created_at", { ascending: false });
     const list = (data ?? []) as unknown as Row[];
     const ids = list.map((r) => r.card?.id).filter(Boolean) as string[];
-    const { data: p } = ids.length ? await supabase.from("card_market").select("card_id, market").in("card_id", ids) : { data: [] };
-    setPrices(new Map((p ?? []).map((x: { card_id: string; market: number | null }) => [x.card_id, x.market])));
+    setPrices(await loadPrintingPrices(ids));
     setRows(list);
     const [h, w] = await Promise.all([
       supabase.from("haves").select("id", { count: "exact", head: true }).eq("user_id", profile.id),
@@ -39,7 +39,7 @@ export default function Binder() {
     load();
   }
 
-  const total = (rows ?? []).reduce((s, r) => s + (r.card && r.condition ? estValue(prices.get(r.card.id), r.condition, r.quantity ?? 1) ?? 0 : 0), 0);
+  const total = (rows ?? []).reduce((s, r) => s + (r.card && r.condition ? estValue(printingPrice(prices.get(r.card.id), r.edition, r.finish), r.condition, r.quantity ?? 1) ?? 0 : 0), 0);
 
   return (
     <>
@@ -63,9 +63,10 @@ export default function Binder() {
                 <span className="bold ellipsis">{r.card.name}</span>
                 <span className="small muted ellipsis">{r.card.set_name} · {r.card.number}</span>
                 <span className="tiny muted">{tab === "haves" ? `${CONDITION_NAMES[r.condition!]}${(r.quantity ?? 1) > 1 ? ` · x${r.quantity}` : ""}` : `Accepts ${r.min_condition} or better`}</span>
+                <PrintingBadges edition={r.edition} finish={r.finish} stamp={r.stamp} any={tab === "wants"} />
               </Link>
               <div className="stack" style={{ alignItems: "flex-end", gap: 4 }}>
-                <span className="bold small">{money(tab === "haves" ? estValue(prices.get(r.card.id), r.condition!, r.quantity ?? 1) : prices.get(r.card.id))}</span>
+                <span className="bold small">{money(tab === "haves" ? estValue(printingPrice(prices.get(r.card.id), r.edition, r.finish), r.condition!, r.quantity ?? 1) : printingPrice(prices.get(r.card.id), r.edition, r.finish ?? undefined))}</span>
                 <button className="linkbtn tiny" style={{ color: "var(--red)", padding: 4 }} onClick={() => remove(r.id)} aria-label={`Remove ${r.card.name}`}>Remove</button>
               </div>
             </div>

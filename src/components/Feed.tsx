@@ -3,12 +3,13 @@ import { Link } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { CONDITION_NAMES, estValue, money, type Card, type Condition } from "../lib/types";
 import { emptyLookups, loadLookups, loadPrefs, prefHit, type Pref, type PrefLookups } from "../lib/prefs";
-import { Avatar, Loading, Thumb } from "./ui";
+import { Avatar, Loading, PrintingBadges, Thumb } from "./ui";
+import { loadPrintingPrices, printingPrice, type Edition, type Finish, type Printing, type Stamp } from "../lib/printing";
 import { friendIds } from "../lib/friends";
 
 type Row = {
   id: string; user_id: string; created_at: string;
-  condition?: Condition; min_condition?: Condition;
+  condition?: Condition; min_condition?: Condition; edition?: Edition | null; finish?: Finish | null; stamp?: Stamp | null;
   card: Card | null; owner: { display_name: string; town: string | null } | null;
 };
 
@@ -24,7 +25,7 @@ function ago(iso: string) {
 /** Recently listed haves or wants from other traders. */
 export function Feed({ kind, me }: { kind: "haves" | "wants"; me: string }) {
   const [rows, setRows] = useState<Row[] | null>(null);
-  const [prices, setPrices] = useState<Map<string, number | null>>(new Map());
+  const [prices, setPrices] = useState<Map<string, Printing[]>>(new Map());
   const [myHaves, setMyHaves] = useState<Set<string>>(new Set());
   const [myWants, setMyWants] = useState<Set<string>>(new Set());
   const [myPrefs, setMyPrefs] = useState<Pref[]>([]);
@@ -34,7 +35,7 @@ export function Feed({ kind, me }: { kind: "haves" | "wants"; me: string }) {
 
   useEffect(() => {
     setRows(null);
-    const cond = kind === "haves" ? "condition" : "min_condition";
+    const cond = kind === "haves" ? "condition, edition, finish, stamp" : "min_condition, edition, finish";
     (async () => {
       const [{ data }, { data: h }, { data: w }, prefs, lookups] = await Promise.all([
         supabase.from(kind).select(`id, user_id, created_at, ${cond}, card:cards(*), owner:profiles(display_name, town)`)
@@ -46,8 +47,7 @@ export function Feed({ kind, me }: { kind: "haves" | "wants"; me: string }) {
       setFriends(await friendIds(me));
       const list = ((data ?? []) as unknown as Row[]).filter((r) => r.card);
       const ids = [...new Set(list.map((r) => r.card!.id))];
-      const { data: p } = ids.length ? await supabase.from("card_market").select("card_id, market").in("card_id", ids) : { data: [] };
-      setPrices(new Map((p ?? []).map((x: { card_id: string; market: number | null }) => [x.card_id, x.market])));
+      setPrices(await loadPrintingPrices(ids));
       setMyHaves(new Set((h ?? []).map((x) => x.card_id)));
       setMyWants(new Set((w ?? []).map((x) => x.card_id)));
       setMyPrefs(prefs);
@@ -94,7 +94,7 @@ export function Feed({ kind, me }: { kind: "haves" | "wants"; me: string }) {
         const name = r.owner?.display_name ?? "Trader";
         const to = kind === "haves" ? `/trade/new/${r.user_id}?get=${r.id}`
           : myHaves.has(card.id) ? `/trade/new/${r.user_id}` : `/card/${card.id}`;
-        const value = kind === "haves" ? estValue(prices.get(card.id), r.condition!) : prices.get(card.id) ?? null;
+        const value = kind === "haves" ? estValue(printingPrice(prices.get(card.id), r.edition, r.finish), r.condition!) : printingPrice(prices.get(card.id), r.edition, r.finish);
         return (
           <div key={r.id} className="card stack" style={{ gap: 10, padding: 12 }}>
             <Link to={`/u/${r.user_id}`} className="row" style={{ gap: 8, color: "var(--ink)" }}>
@@ -112,6 +112,7 @@ export function Feed({ kind, me }: { kind: "haves" | "wants"; me: string }) {
                 <span className="tiny muted">
                   {kind === "haves" ? CONDITION_NAMES[r.condition!] : `Accepts ${r.min_condition} or better`} · Est. {money(value)}
                 </span>
+                <PrintingBadges edition={r.edition} finish={r.finish} stamp={r.stamp} any={kind === "wants"} />
                 {tag && <span className={`pill ${tag.cls}`} style={{ alignSelf: "flex-start" }}>{tag.text}</span>}
               </span>
               <span className="small bold" style={{ color: "var(--blue)" }}>

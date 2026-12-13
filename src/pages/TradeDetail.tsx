@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { CONDITION_NAMES, SPOT_KIND, money, type Card, type Condition, type Spot, type TradeStatus } from "../lib/types";
-import { ErrorBox, Loading, Thumb } from "../components/ui";
+import { ErrorBox, Loading, PrintingBadges, Thumb } from "../components/ui";
 import { STATUS, when } from "./Trades";
 import { FriendButton } from "../components/FriendButton";
 import { MeetupPlanner } from "../components/MeetupPlanner";
@@ -16,7 +16,7 @@ type Trade = {
   proposer: { display_name: string } | null; recipient: { display_name: string } | null;
   spot: Pick<Spot, "name" | "kind" | "address" | "town" | "phone" | "hours_note"> | null;
 };
-type Item = { id: string; owner_id: string; condition: Condition; quantity: number; est_value: number | null; card: Card | null };
+type Item = { id: string; owner_id: string; condition: Condition; quantity: number; est_value: number | null; edition: string | null; finish: string | null; stamp: string | null; card: Card | null };
 type Msg = { id: string; sender_id: string; body: string; created_at: string };
 
 const TAGS = ["On time", "Cards as described", "Friendly", "Fair trader", "Would trade again"];
@@ -45,7 +45,7 @@ export default function TradeDetail() {
     setTrade(data as unknown as Trade | null);
     if (!data) return;
     const [{ data: it }, { data: m }, { data: r }] = await Promise.all([
-      supabase.from("trade_items").select("id, owner_id, condition, quantity, est_value, card:cards(*)").eq("trade_id", id),
+      supabase.from("trade_items").select("id, owner_id, condition, quantity, est_value, edition, finish, stamp, card:cards(*)").eq("trade_id", id),
       supabase.from("trade_messages").select("id, sender_id, body, created_at").eq("trade_id", id).order("created_at"),
       profile ? supabase.from("reviews").select("id").eq("trade_id", id).eq("reviewer_id", profile.id).maybeSingle() : Promise.resolve({ data: null }),
     ]);
@@ -104,6 +104,7 @@ export default function TradeDetail() {
           <span className="grow stack" style={{ gap: 2 }}>
             <span className="bold ellipsis">{i.card.name}</span>
             <span className="small muted ellipsis">{i.card.set_name} · {CONDITION_NAMES[i.condition]}</span>
+            <PrintingBadges edition={i.edition} finish={i.finish} stamp={i.stamp} />
           </span>
           <span className="bold small">{money(i.est_value)}</span>
         </Link>

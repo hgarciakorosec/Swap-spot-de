@@ -4,11 +4,16 @@ import { supabase } from "../lib/supabase";
 import { profileReady, useAuth } from "../lib/auth";
 import { CONDITION_NAMES, estValue, money, type Card, type Condition } from "../lib/types";
 import { emptyLookups, loadLookups, loadPrefs, prefCovers, prefHit, prefLabel, type Pref, type PrefLookups } from "../lib/prefs";
-import { Avatar, ErrorBox, Loading, Stars, Thumb } from "../components/ui";
+import { Avatar, ErrorBox, Loading, PrintingBadges, Stars, Thumb } from "../components/ui";
+import { loadPrintingPrices, printingPrice, type Edition, type Finish, type Printing, type Stamp } from "../lib/printing";
 
-type Have = { id: string; user_id: string; condition: Condition; quantity: number; card: Card };
+type Have = { id: string; user_id: string; condition: Condition; quantity: number; edition: Edition | null; finish: Finish; stamp: Stamp | null; card: Card };
 type Stats = { avg_rating: number | null; review_count: number; completed_trades: number };
 type Filter = "wants" | "prefs" | "all";
+type WantRow = { card_id: string; edition: Edition | null; finish: Finish | null };
+/** A have fits a want when it is the same card and, if the want names a printing, that printing. */
+const fitsWant = (wants: WantRow[], h: { card: { id: string }; edition: Edition | null; finish: Finish }) =>
+  wants.some((w) => w.card_id === h.card.id && (!w.edition || w.edition === h.edition) && (!w.finish || w.finish === h.finish));
 type Tagged = Have & { wanted: boolean; prefHit: string | null };
 
 
@@ -17,7 +22,7 @@ const sectionLabel = { fontFamily: "Inter", letterSpacing: "0.06em", textTransfo
 /** One side of the trade: filter tabs (wants / preferences / all), optional narrowing by a single preference, and the card list. */
 function Side(props: {
   title: string; whose: string; items: Tagged[]; sel: Set<string>; onToggle: (id: string) => void;
-  prefs: Pref[]; lk: PrefLookups; prices: Map<string, number | null>; empty: string; initial: Filter;
+  prefs: Pref[]; lk: PrefLookups; prices: Map<string, Printing[]>; empty: string; initial: Filter;
 }) {
   const { title, whose, items, sel, onToggle, prefs, lk, prices, empty, initial } = props;
   const [filter, setFilter] = useState<Filter>(initial);
@@ -64,10 +69,11 @@ function Side(props: {
                 <span className="grow stack" style={{ gap: 3 }}>
                   <span className="bold ellipsis">{h.card.name}</span>
                   <span className="small muted ellipsis">{h.card.set_name} · {CONDITION_NAMES[h.condition]}</span>
+                  <PrintingBadges edition={h.edition} finish={h.finish} stamp={h.stamp} />
                   {h.wanted ? <span className="pill green" style={{ alignSelf: "flex-start" }}>On {whose.toLowerCase()} want list</span>
                     : h.prefHit ? <span className="pill blue" style={{ alignSelf: "flex-start" }}>Fits {whose.toLowerCase()} prefs: {h.prefHit}</span> : null}
                 </span>
-                <span className="bold small">{money(estValue(prices.get(h.card.id), h.condition))}</span>
+                <span className="bold small">{money(estValue(printingPrice(prices.get(h.card.id), h.edition, h.finish), h.condition))}</span>
               </button>
             ))}
           </div>
@@ -86,12 +92,12 @@ export default function NewTrade() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [theirs, setTheirs] = useState<Have[]>([]);
   const [mine, setMine] = useState<Have[]>([]);
-  const [myWants, setMyWants] = useState<Set<string>>(new Set());
-  const [theirWants, setTheirWants] = useState<Set<string>>(new Set());
+  const [myWants, setMyWants] = useState<WantRow[]>([]);
+  const [theirWants, setTheirWants] = useState<WantRow[]>([]);
   const [myPrefs, setMyPrefs] = useState<Pref[]>([]);
   const [theirPrefs, setTheirPrefs] = useState<Pref[]>([]);
   const [lk, setLk] = useState<PrefLookups>(emptyLookups);
-  const [prices, setPrices] = useState<Map<string, number | null>>(new Map());
+  const [prices, setPrices] = useState<Map<string, Printing[]>>(new Map());
   const [get, setGet] = useState<Set<string>>(new Set());
   const [give, setGive] = useState<Set<string>>(new Set());
   const [note, setNote] = useState("");
@@ -106,33 +112,32 @@ export default function NewTrade() {
       if (!o) return;
       const { data: st } = await supabase.rpc("trader_stats", { p_user: userId });
       setStats((st as Stats[] | null)?.[0] ?? null);
-      const sel = "id, user_id, condition, quantity, card:cards(*)";
+      const sel = "id, user_id, condition, quantity, edition, finish, stamp, card:cards(*)";
       const [{ data: t }, { data: m }, { data: mw }, { data: tw }, mp, tp, lookups] = await Promise.all([
         supabase.from("haves").select(sel).eq("user_id", userId),
         supabase.from("haves").select(sel).eq("user_id", profile.id),
-        supabase.from("wants").select("card_id").eq("user_id", profile.id),
-        supabase.from("wants").select("card_id").eq("user_id", userId),
+        supabase.from("wants").select("card_id, edition, finish").eq("user_id", profile.id),
+        supabase.from("wants").select("card_id, edition, finish").eq("user_id", userId),
         loadPrefs(profile.id), loadPrefs(userId), loadLookups(),
       ]);
       const tl = (t ?? []) as unknown as Have[];
       const ml = (m ?? []) as unknown as Have[];
-      const mwS = new Set((mw ?? []).map((w) => w.card_id));
-      const twS = new Set((tw ?? []).map((w) => w.card_id));
+      const mwS = (mw ?? []) as WantRow[];
+      const twS = (tw ?? []) as WantRow[];
       setTheirs(tl); setMine(ml);
       setMyWants(mwS); setTheirWants(twS); setMyPrefs(mp); setTheirPrefs(tp);
       setLk(lookups);
       const ids = [...new Set([...tl, ...ml].map((h) => h.card.id))];
-      const { data: p } = ids.length ? await supabase.from("card_market").select("card_id, market").in("card_id", ids) : { data: [] };
-      setPrices(new Map((p ?? []).map((x: { card_id: string; market: number | null }) => [x.card_id, x.market])));
+      setPrices(await loadPrintingPrices(ids));
       const pre = params.get("get");
       // Only exact wants are pre-selected; preference matches are shown as suggestions.
-      setGet(new Set(tl.filter((h) => mwS.has(h.card.id) || h.id === pre).map((h) => h.id)));
-      setGive(new Set(ml.filter((h) => twS.has(h.card.id)).map((h) => h.id)));
+      setGet(new Set(tl.filter((h) => fitsWant(mwS, h) || h.id === pre).map((h) => h.id)));
+      setGive(new Set(ml.filter((h) => fitsWant(twS, h)).map((h) => h.id)));
     })();
   }, [profile, userId, params]);
 
-  const tag = (list: Have[], wants: Set<string>, prefs: Pref[]): Tagged[] =>
-    list.map((h) => ({ ...h, wanted: wants.has(h.card.id), prefHit: wants.has(h.card.id) ? null : prefHit(prefs, h.card, lk) }))
+  const tag = (list: Have[], wants: WantRow[], prefs: Pref[]): Tagged[] =>
+    list.map((h) => ({ ...h, wanted: fitsWant(wants, h), prefHit: wants.some((w) => w.card_id === h.card.id) ? null : prefHit(prefs, h.card, lk) }))
       .sort((a, b) => Number(b.wanted) - Number(a.wanted) || Number(!!b.prefHit) - Number(!!a.prefHit));
   const theirTagged = useMemo(() => tag(theirs, myWants, myPrefs), [theirs, myWants, myPrefs, lk]); // eslint-disable-line react-hooks/exhaustive-deps
   const myTagged = useMemo(() => tag(mine, theirWants, theirPrefs), [mine, theirWants, theirPrefs, lk]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -140,7 +145,7 @@ export default function NewTrade() {
   const initialFor = (items: Tagged[]): Filter => items.some((h) => h.wanted) ? "wants" : items.some((h) => h.prefHit) ? "prefs" : "all";
 
   const value = (list: Have[], sel: Set<string>) =>
-    list.filter((h) => sel.has(h.id)).reduce((s, h) => s + (estValue(prices.get(h.card.id), h.condition) ?? 0), 0);
+    list.filter((h) => sel.has(h.id)).reduce((s, h) => s + (estValue(printingPrice(prices.get(h.card.id), h.edition, h.finish), h.condition) ?? 0), 0);
   const getV = value(theirs, get);
   const giveV = value(mine, give);
   const fairness = useMemo(() => {
@@ -165,8 +170,8 @@ export default function NewTrade() {
     }).select("id").single();
     if (e1 || !trade) { setError(e1?.message ?? "Couldn't create the trade."); setBusy(false); return; }
     const items = [
-      ...theirs.filter((h) => get.has(h.id)).map((h) => ({ trade_id: trade.id, owner_id: userId, have_id: h.id, card_id: h.card.id, condition: h.condition, est_value: estValue(prices.get(h.card.id), h.condition) })),
-      ...mine.filter((h) => give.has(h.id)).map((h) => ({ trade_id: trade.id, owner_id: profile.id, have_id: h.id, card_id: h.card.id, condition: h.condition, est_value: estValue(prices.get(h.card.id), h.condition) })),
+      ...theirs.filter((h) => get.has(h.id)).map((h) => ({ trade_id: trade.id, owner_id: userId, have_id: h.id, card_id: h.card.id, condition: h.condition, edition: h.edition, finish: h.finish, stamp: h.stamp, est_value: estValue(printingPrice(prices.get(h.card.id), h.edition, h.finish), h.condition) })),
+      ...mine.filter((h) => give.has(h.id)).map((h) => ({ trade_id: trade.id, owner_id: profile.id, have_id: h.id, card_id: h.card.id, condition: h.condition, edition: h.edition, finish: h.finish, stamp: h.stamp, est_value: estValue(printingPrice(prices.get(h.card.id), h.edition, h.finish), h.condition) })),
     ];
     const { error: e2 } = await supabase.from("trade_items").insert(items);
     if (e2) { setError(e2.message); setBusy(false); return; }

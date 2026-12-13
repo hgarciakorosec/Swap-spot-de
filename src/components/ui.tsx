@@ -99,3 +99,19 @@ export function Loading() {
 export function ErrorBox({ message }: { message: string | null }) {
   return message ? <div className="error" role="alert">{message}</div> : null;
 }
+
+/** Badges that make a card's printing obvious: 1st Edition, Holo / Reverse Holo, stamps. */
+export function PrintingBadges({ edition, finish, stamp, any }: { edition?: string | null; finish?: string | null; stamp?: string | null; any?: boolean }) {
+  const ed = edition === "1st" ? "1st Edition" : edition === "unlimited" ? "Unlimited" : null;
+  const fin = finish === "holo" ? "Holo" : finish === "reverse" ? "Reverse Holo" : finish === "normal" ? "Non-holo" : null;
+  const st = stamp ? ({ promo: "Promo stamp", prerelease: "Prerelease stamp", staff: "Staff stamp", league: "League stamp", championship: "Championship stamp", other: "Stamped" } as Record<string, string>)[stamp] : null;
+  if (!ed && !fin && !st) return any ? <span className="pill gray">Any printing</span> : null;
+  return (
+    <span className="chips" style={{ gap: 4 }}>
+      {ed && <span className={`pill ${edition === "1st" ? "gold" : "gray"}`}>{ed}</span>}
+      {fin && finish !== "normal" && <span className={`pill ${finish === "reverse" ? "rev" : "holo"}`}>{fin}</span>}
+      {fin && finish === "normal" && <span className="pill gray">{fin}</span>}
+      {st && <span className="pill stamp">{st}</span>}
+    </span>
+  );
+}

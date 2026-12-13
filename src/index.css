@@ -106,7 +106,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .pill.gold { background: var(--gold); color: var(--ink); }
 
 .avatar { width: 44px; height: 44px; border-radius: 22px; background: var(--gold); display: grid; place-items: center; font-weight: 700; font-size: 15px; flex-shrink: 0; color: var(--ink); }
-.thumb { width: 52px; height: 72px; border-radius: 6px; object-fit: cover; background: #e7e9f1; flex-shrink: 0; }
+.thumb { display: block; width: 52px; height: 72px; border-radius: 6px; object-fit: cover; background: #e7e9f1; flex-shrink: 0; }
 .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .card-tile { display: flex; flex-direction: column; gap: 6px; color: var(--ink); }
 .card-tile img { width: 100%; aspect-ratio: 63 / 88; object-fit: cover; border-radius: 10px; background: #e7e9f1; box-shadow: 0 1px 3px rgba(21,23,42,.15); }
@@ -196,3 +196,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
   .nav a { font-size: 10px; }
   .brand-name { font-size: 17px; }
 }
+
+/* Printing badges */
+.pill.holo { background: linear-gradient(100deg, #e1e8ff, #f3e3ff 45%, #dff6ee); color: #3a2a8f; }
+.pill.rev { background: repeating-linear-gradient(135deg, #e7f0ff 0 6px, #f5ecff 6px 12px); color: #2b4a9e; }
+.pill.stamp { background: #fde7f1; color: #9d1c5a; }
+.pill { white-space: nowrap; }

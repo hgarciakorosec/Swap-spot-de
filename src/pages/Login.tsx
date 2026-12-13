@@ -28,7 +28,9 @@ export default function Login() {
         email, password,
         options: { data: { display_name: name.trim(), username: u }, emailRedirectTo: window.location.origin },
       });
-      if (error) setError(error.message);
+      if (error) setError(/rate limit/i.test(error.message)
+        ? "Lots of people are signing up right now, so we can't send your confirmation email yet. Please try again in about an hour."
+        : error.message);
       else if (!data.session) setSent(true);
     }
     setBusy(false);

@@ -1,0 +1,70 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { supabase } from "../lib/supabase";
+import { useAuth } from "../lib/auth";
+import type { TradeStatus } from "../lib/types";
+import { Avatar, Loading } from "../components/ui";
+
+export type TradeRow = {
+  id: string; status: TradeStatus; meetup_at: string | null; created_at: string;
+  proposer_id: string; recipient_id: string;
+  proposer: { display_name: string } | null; recipient: { display_name: string } | null;
+  spot: { name: string; town: string } | null;
+};
+
+export const TRADE_SELECT = "id, status, meetup_at, created_at, proposer_id, recipient_id, " +
+  "proposer:profiles!trades_proposer_id_fkey(display_name), recipient:profiles!trades_recipient_id_fkey(display_name), " +
+  "spot:meetup_spots(name, town)";
+
+export const STATUS: Record<TradeStatus, { label: string; cls: string }> = {
+  proposed: { label: "Waiting for reply", cls: "amber" },
+  accepted: { label: "Meetup set", cls: "blue" },
+  completed: { label: "Completed", cls: "green" },
+  declined: { label: "Declined", cls: "gray" },
+  cancelled: { label: "Cancelled", cls: "gray" },
+  disputed: { label: "Problem reported", cls: "red" },
+};
+
+export const when = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "No time set";
+
+export default function Trades() {
+  const { profile } = useAuth();
+  const [rows, setRows] = useState<TradeRow[] | null>(null);
+
+  useEffect(() => {
+    if (!profile) return;
+    supabase.from("trades").select(TRADE_SELECT).order("created_at", { ascending: false })
+      .then(({ data }) => setRows((data ?? []) as unknown as TradeRow[]));
+  }, [profile]);
+
+  if (!rows) return <Loading />;
+  const open = rows.filter((r) => r.status === "proposed" || r.status === "accepted");
+  const past = rows.filter((r) => !open.includes(r));
+
+  const Item = ({ t }: { t: TradeRow }) => {
+    const mineProposed = t.proposer_id === profile?.id;
+    const other = mineProposed ? t.recipient : t.proposer;
+    const otherId = mineProposed ? t.recipient_id : t.proposer_id;
+    const needsMe = t.status === "proposed" && !mineProposed;
+    return (
+      <Link to={`/trades/${t.id}`} className="card row" style={{ color: "var(--ink)" }}>
+        <Avatar name={other?.display_name ?? "Trader"} id={otherId} size={40} />
+        <div className="grow stack" style={{ gap: 2 }}>
+          <span className="bold">{other?.display_name ?? "Trader"}</span>
+          <span className="small muted ellipsis">{t.spot ? `${t.spot.name} · ` : ""}{when(t.meetup_at)}</span>
+        </div>
+        <span className={`pill ${needsMe ? "gold" : STATUS[t.status].cls}`}>{needsMe ? "Your reply" : STATUS[t.status].label}</span>
+      </Link>
+    );
+  };
+
+  return (
+    <>
+      <h1>Trades</h1>
+      {rows.length === 0 && <div className="empty">No trades yet. Your matches are on the home screen.<Link to="/" className="btn small">See matches</Link></div>}
+      {open.length > 0 && <section className="stack"><h2>Open</h2>{open.map((t) => <Item key={t.id} t={t} />)}</section>}
+      {past.length > 0 && <section className="stack"><h2>Past</h2>{past.map((t) => <Item key={t.id} t={t} />)}</section>}
+    </>
+  );
+}

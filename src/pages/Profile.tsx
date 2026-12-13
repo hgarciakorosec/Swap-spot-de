@@ -1,0 +1,88 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { supabase } from "../lib/supabase";
+import { useAuth } from "../lib/auth";
+import { COUNTIES, type County } from "../lib/types";
+import { ErrorBox } from "../components/ui";
+import { Reviews } from "./Trader";
+
+export default function Profile() {
+  const { profile, refreshProfile, session } = useAuth();
+  const [name, setName] = useState("");
+  const [town, setTown] = useState("");
+  const [county, setCounty] = useState<County | "">("");
+  const [age, setAge] = useState<"" | "adult" | "minor">("");
+  const [guardian, setGuardian] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!profile) return;
+    setName(profile.display_name); setTown(profile.town ?? ""); setCounty(profile.county ?? "");
+    setAge(profile.is_adult ? "adult" : profile.guardian_consent ? "minor" : "");
+    setGuardian(profile.guardian_consent);
+  }, [profile]);
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (!profile) return;
+    setBusy(true); setError(null); setSaved(false);
+    const { error } = await supabase.from("profiles").update({
+      display_name: name.trim(), town: town.trim() || null, county: county || null,
+      is_adult: age === "adult", guardian_consent: age === "minor" && guardian,
+    }).eq("id", profile.id);
+    if (error) setError(error.message); else { await refreshProfile(); setSaved(true); }
+    setBusy(false);
+  }
+
+  if (!profile) return null;
+
+  return (
+    <>
+      <h1>Profile</h1>
+      <form className="card stack" onSubmit={save}>
+        <label className="field"><span>Trader name</span>
+          <input className="input" value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={40} />
+        </label>
+        <div className="row" style={{ alignItems: "flex-start" }}>
+          <label className="field grow"><span>Town</span>
+            <input className="input" value={town} onChange={(e) => setTown(e.target.value)} maxLength={40} placeholder="e.g. Newark" />
+          </label>
+          <label className="field grow"><span>County</span>
+            <select className="select" value={county} onChange={(e) => setCounty(e.target.value as County)}>
+              <option value="">Choose…</option>
+              {COUNTIES.map((c) => <option key={c}>{c}</option>)}
+            </select>
+          </label>
+        </div>
+        <p className="tiny muted">Only your town is shown to other traders. Never put your street address here.</p>
+
+        <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0, gap: 8 }}>
+          <legend className="small bold muted" style={{ marginBottom: 8 }}>Age (private, never shown to others)</legend>
+          <label className="row small"><input type="radio" name="age" checked={age === "adult"} onChange={() => setAge("adult")} /> I'm 18 or older</label>
+          <label className="row small"><input type="radio" name="age" checked={age === "minor"} onChange={() => setAge("minor")} /> I'm under 18</label>
+          {age === "minor" && (
+            <label className="row small notice" style={{ alignItems: "flex-start" }}>
+              <input type="checkbox" checked={guardian} onChange={(e) => setGuardian(e.target.checked)} style={{ marginTop: 3 }} />
+              <span>My parent or guardian says it's OK for me to trade, and they'll come with me to every meetup.</span>
+            </label>
+          )}
+        </fieldset>
+
+        <ErrorBox message={error} />
+        {saved && <p className="small" role="status" style={{ color: "var(--green)" }}>Saved.</p>}
+        <button className="btn block" disabled={busy}>{busy ? "Saving…" : "Save profile"}</button>
+      </form>
+
+      <section className="stack">
+        <h2>Your reviews</h2>
+        <Reviews userId={profile.id} />
+      </section>
+
+      <div className="stack" style={{ alignItems: "center" }}>
+        <span className="tiny muted">Signed in as {session?.user.email}</span>
+        <button className="btn ghost small" onClick={() => supabase.auth.signOut()}>Sign out</button>
+      </div>
+    </>
+  );
+}

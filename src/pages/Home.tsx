@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { Feed } from "../components/Feed";
 import { supabase } from "../lib/supabase";
 import { profileReady, useAuth } from "../lib/auth";
 import type { Card } from "../lib/types";
@@ -21,6 +22,9 @@ export default function Home() {
   const { profile } = useAuth();
   const [matches, setMatches] = useState<Match[] | null>(null);
   const [wants, setWants] = useState<Want[]>([]);
+  const [params, setParams] = useSearchParams();
+  const feed = (["haves", "wants"].includes(params.get("feed") ?? "") ? params.get("feed") : "matches") as "matches" | "haves" | "wants";
+  const setFeed = (f: string) => setParams(f === "matches" ? {} : { feed: f }, { replace: true });
 
   useEffect(() => {
     if (!profile) return;
@@ -52,8 +56,15 @@ export default function Home() {
         <Link to="/profile#prefs" className="small bold" style={{ color: "var(--gold)" }}>Open to whole sets or eras? Set your trade preferences</Link>
       </div>
 
-      <section className="stack">
-        <div className="between"><h2>Top matches</h2></div>
+      <div className="seg" role="tablist" aria-label="Feed">
+        <button role="tab" aria-selected={feed === "matches"} onClick={() => setFeed("matches")}>Matches</button>
+        <button role="tab" aria-selected={feed === "haves"} onClick={() => setFeed("haves")}>New haves</button>
+        <button role="tab" aria-selected={feed === "wants"} onClick={() => setFeed("wants")}>New wants</button>
+      </div>
+
+      {feed !== "matches" && profile && <Feed kind={feed} me={profile.id} />}
+
+      {feed === "matches" && <section className="stack">
         {matches === null ? <Loading /> : matches.length === 0 ? (
           <div className="empty">
             No matches yet. Add a few cards you have and cards you want.
@@ -73,7 +84,7 @@ export default function Home() {
             </Link>
           );
         })}
-      </section>
+      </section>}
 
       <section className="stack">
         <div className="between"><h2>On your want list</h2><Link to="/binder?tab=wants" className="small bold">Edit</Link></div>

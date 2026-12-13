@@ -3,12 +3,14 @@ import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { COUNTIES, SPOT_KIND, type County, type Spot } from "../lib/types";
 import { ErrorBox } from "../components/ui";
+import { useTour } from "../components/Tour";
 import { Reviews } from "./Trader";
 import { PreferencesEditor } from "../components/Preferences";
 import { cleanUsername, friendlyError, USERNAME_RE } from "../lib/friends";
 
 export default function Profile() {
   const { profile, refreshProfile, session } = useAuth();
+  const { openTour } = useTour();
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
   const [town, setTown] = useState("");
@@ -115,6 +117,14 @@ export default function Profile() {
       <section className="stack">
         <h2>Your reviews</h2>
         <Reviews userId={profile.id} />
+      </section>
+
+      <section className="card between">
+        <div className="stack" style={{ gap: 2 }}>
+          <span className="bold">New here or need a refresher?</span>
+          <span className="small muted">A quick walk-through of how trading works.</span>
+        </div>
+        <button type="button" className="btn small ghost" onClick={openTour}>Take the app tour</button>
       </section>
 
       <div className="stack" style={{ alignItems: "center" }}>

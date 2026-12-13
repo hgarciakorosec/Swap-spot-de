@@ -1,4 +1,5 @@
 import { NavLink, Link, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { TourProvider, useTour } from "./Tour";
 import { useEffect, useState, type ReactNode } from "react";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
@@ -66,6 +67,17 @@ function BackButton() {
 }
 
 export function Layout() {
+  return <TourProvider><LayoutInner /></TourProvider>;
+}
+
+function HelpButton() {
+  const { openTour } = useTour();
+  return (
+    <button type="button" className="help-btn" onClick={openTour} aria-label="Take the app tour" title="App tour">?</button>
+  );
+}
+
+function LayoutInner() {
   const requests = useIncomingRequests();
   const loc = useLocation();
   const isTop = TOP_LEVEL.includes(loc.pathname);
@@ -80,7 +92,10 @@ export function Layout() {
             <span className="brand-name">Swap Spot DE</span>
           </Link>
         ) : <BackButton />}
-        <Link to="/search" className="btn small ghost">Find cards</Link>
+        <div className="row" style={{ gap: 8 }}>
+          <HelpButton />
+          <Link to="/search" className="btn small ghost">Find cards</Link>
+        </div>
       </header>
       <nav className="nav" aria-label="Main">
         <NavLink to="/" end><Icon name="home" /><span>Home</span></NavLink>

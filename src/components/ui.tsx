@@ -35,13 +35,13 @@ export function Layout() {
         </Link>
         <Link to="/search" className="btn small ghost">Find cards</Link>
       </header>
-      <main className="main"><Outlet /></main>
       <nav className="nav" aria-label="Main">
         <NavLink to="/" end><Icon name="home" />Home</NavLink>
         <NavLink to="/binder"><Icon name="binder" />Binder</NavLink>
         <NavLink to="/trades"><Icon name="trades" />Trades</NavLink>
         <NavLink to="/profile"><Icon name="profile" />Profile</NavLink>
       </nav>
+      <main className="main"><Outlet /></main>
     </div>
   );
 }

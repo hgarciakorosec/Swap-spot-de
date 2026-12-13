@@ -3,8 +3,9 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Feed } from "../components/Feed";
 import { supabase } from "../lib/supabase";
 import { profileReady, useAuth } from "../lib/auth";
-import type { Card } from "../lib/types";
-import { Avatar, CardTile, Loading } from "../components/ui";
+import { loadUpcomingEvents, type LocalEvent } from "../lib/events";
+import { EventCard } from "../components/EventCard";
+import { Avatar, Loading } from "../components/ui";
 
 type Match = {
   user_id: string; display_name: string; town: string | null;
@@ -16,12 +17,11 @@ function summary(m: Match) {
   const give = [m.i_have_their_wants && `${m.i_have_their_wants} of their wants`, m.i_have_their_prefs && `${m.i_have_their_prefs} that fit their favorites`].filter(Boolean).join(" + ");
   return [get && `Has ${get}`, give && `you have ${give}`].filter(Boolean).join(" · ");
 }
-type Want = { id: string; card: Card | null; price: { market: number | null } | null };
 
 export default function Home() {
   const { profile } = useAuth();
   const [matches, setMatches] = useState<Match[] | null>(null);
-  const [wants, setWants] = useState<Want[]>([]);
+  const [events, setEvents] = useState<LocalEvent[] | null>(null);
   const [params, setParams] = useSearchParams();
   const feed = (["haves", "wants"].includes(params.get("feed") ?? "") ? params.get("feed") : "matches") as "matches" | "haves" | "wants";
   const setFeed = (f: string) => setParams(f === "matches" ? {} : { feed: f }, { replace: true });
@@ -29,15 +29,9 @@ export default function Home() {
   useEffect(() => {
     if (!profile) return;
     supabase.rpc("find_matches").then(({ data }) => setMatches((data as Match[]) ?? []));
-    supabase.from("wants").select("id, card:cards(*)").eq("user_id", profile.id).order("created_at", { ascending: false }).limit(12)
-      .then(async ({ data }) => {
-        const rows = (data ?? []) as unknown as Want[];
-        const ids = rows.map((r) => r.card?.id).filter(Boolean) as string[];
-        const { data: prices } = ids.length ? await supabase.from("card_market").select("card_id, market").in("card_id", ids) : { data: [] };
-        const map = new Map((prices ?? []).map((p: { card_id: string; market: number | null }) => [p.card_id, p.market]));
-        setWants(rows.map((r) => ({ ...r, price: { market: r.card ? map.get(r.card.id) ?? null : null } })));
-      });
   }, [profile]);
+
+  useEffect(() => { loadUpcomingEvents(3).then(setEvents).catch(() => setEvents([])); }, []);
 
   const both = matches?.filter(isTwoWay).length ?? 0;
 
@@ -87,12 +81,10 @@ export default function Home() {
       </section>}
 
       <section className="stack">
-        <div className="between"><h2>On your want list</h2><Link to="/binder?tab=wants" className="small bold">Edit</Link></div>
-        {wants.length === 0 ? <p className="small muted">Nothing yet. Search for a card and tap "I want this".</p> : (
-          <div className="scroller">
-            {wants.filter((w) => w.card).map((w) => <CardTile key={w.id} card={w.card!} market={w.price?.market ?? null} />)}
-          </div>
-        )}
+        <div className="between"><h2>Upcoming local events</h2><Link to="/events" className="small bold">See all</Link></div>
+        {events === null ? <Loading /> : events.length === 0 ? (
+          <p className="small muted">No events coming up. <Link to="/events">Suggest one</Link>.</p>
+        ) : <div className="list-grid">{events.map((e) => <EventCard key={e.id} event={e} compact />)}</div>}
       </section>
     </>
   );

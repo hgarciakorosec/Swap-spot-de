@@ -12,6 +12,7 @@ import TradeDetail from "./pages/TradeDetail";
 import Profile from "./pages/Profile";
 import Trader from "./pages/Trader";
 import Friends from "./pages/Friends";
+import Events from "./pages/Events";
 import BulkAdd from "./pages/BulkAdd";
 
 function Gate() {
@@ -32,6 +33,7 @@ function Gate() {
         <Route path="profile" element={<Profile />} />
         <Route path="u/:id" element={<Trader />} />
         <Route path="friends" element={<Friends />} />
+        <Route path="events" element={<Events />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

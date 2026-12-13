@@ -221,3 +221,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .bulk-owned { position: absolute; left: 6px; right: 6px; bottom: 6px; text-align: center; font-size: 11px; font-weight: 700; color: #fff; background: rgba(27,107,67,.92); border-radius: 6px; padding: 3px; }
 .bulk-bar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); margin: 0 -16px -48px; background: var(--card); border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(21,23,42,.06); }
 @media (min-width: 720px) { .bulk-bar { margin: 0; border: 1px solid var(--line); border-radius: 16px; } }
+
+/* Local events */
+.event-date { width: 52px; flex-shrink: 0; border-radius: 12px; background: var(--ink); color: #fff; display: flex; flex-direction: column; align-items: center; padding: 6px 0; line-height: 1.1; }
+.event-date span { font-size: 11px; font-weight: 700; color: var(--gold); letter-spacing: .04em; }
+.event-date b { font-size: 22px; }
+.event-flyer { width: 64px; flex-shrink: 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: none; cursor: zoom-in; }
+.event-flyer img { display: block; width: 100%; aspect-ratio: 2/3; object-fit: cover; }
+.linkish { background: none; border: 0; padding: 0; margin-top: 8px; color: var(--blue-dark); cursor: pointer; }
+.lightbox { position: fixed; inset: 0; z-index: 100; background: rgba(10,11,22,.88); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom)); }
+.lightbox img { max-width: 100%; max-height: calc(100% - 64px); border-radius: 10px; object-fit: contain; }
+@media (min-width: 720px) { .event-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); } }

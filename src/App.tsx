@@ -12,6 +12,7 @@ import TradeDetail from "./pages/TradeDetail";
 import Profile from "./pages/Profile";
 import Trader from "./pages/Trader";
 import Friends from "./pages/Friends";
+import BulkAdd from "./pages/BulkAdd";
 
 function Gate() {
   const { session, loading } = useAuth();
@@ -24,6 +25,7 @@ function Gate() {
         <Route path="search" element={<Search />} />
         <Route path="card/:id" element={<CardDetail />} />
         <Route path="binder" element={<Binder />} />
+        <Route path="binder/bulk" element={<BulkAdd />} />
         <Route path="trade/new/:userId" element={<NewTrade />} />
         <Route path="trades" element={<Trades />} />
         <Route path="trades/:id" element={<TradeDetail />} />

@@ -48,6 +48,7 @@ function fallbackFor(path: string): string {
   if (path.startsWith("/card/")) return "/search";
   if (path.startsWith("/trades/")) return "/trades";
   if (path.startsWith("/u/")) return "/friends";
+  if (path.startsWith("/binder/")) return "/binder";
   return "/";
 }
 

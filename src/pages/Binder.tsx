@@ -43,7 +43,13 @@ export default function Binder() {
 
   return (
     <>
-      <div className="between"><h1>My binder</h1><Link to="/search" className="btn small">Add cards</Link></div>
+      <div className="between" style={{ flexWrap: "wrap" }}>
+        <h1>My binder</h1>
+        <div className="row" style={{ gap: 8 }}>
+          <Link to={`/binder/bulk?to=${tab}`} className="btn small ghost">Bulk add</Link>
+          <Link to="/search" className="btn small">Add cards</Link>
+        </div>
+      </div>
       <div className="seg" role="tablist">
         <button role="tab" aria-selected={tab === "haves"} onClick={() => setParams({})}>My haves · {counts.haves}</button>
         <button role="tab" aria-selected={tab === "wants"} onClick={() => setParams({ tab: "wants" })}>My wants · {counts.wants}</button>

@@ -71,6 +71,7 @@ export default function CardDetail() {
           <h1>{card.name}</h1>
           <span className="small muted">{card.set_name} · {card.number}</span>
           {card.rarity && <span className="pill blue" style={{ alignSelf: "flex-start" }}>{card.rarity}</span>}
+          {card.artist && <span className="small muted">Illustrated by <b style={{ color: "var(--ink)" }}>{card.artist}</b></span>}
           {mine.haves > 0 && <span className="pill green" style={{ alignSelf: "flex-start" }}>You have {mine.haves}</span>}
           {mine.want && <span className="pill amber" style={{ alignSelf: "flex-start" }}>On your want list</span>}
         </div>

@@ -1,25 +1,40 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { supabase } from "../lib/supabase";
-import { erasOf, loadPrefs, loadSets, prefLabel, type CardSet, type Pref } from "../lib/prefs";
+import {
+  emptyLookups, erasOf, loadIllustrators, loadLookups, loadPrefs, loadSets, loadSpecies, prefLabel,
+  type CardSet, type Pref, type PrefLookups, type Species,
+} from "../lib/prefs";
 import { ErrorBox } from "./ui";
 
-/** Lets a trader pick eras and specific sets they're open to receiving. */
+const MAX_FAVS = 10;
+
+/** Lets a trader pick favorite Pokémon and illustrators, plus eras and sets they're open to. */
 export function PreferencesEditor({ userId }: { userId: string }) {
   const [sets, setSets] = useState<CardSet[]>([]);
+  const [species, setSpecies] = useState<Species[]>([]);
+  const [artists, setArtists] = useState<string[]>([]);
+  const [lk, setLk] = useState<PrefLookups>(emptyLookups);
   const [prefs, setPrefs] = useState<Pref[]>([]);
   const [pick, setPick] = useState("");
+  const [mon, setMon] = useState("");
+  const [artist, setArtist] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [showAllEras, setShowAllEras] = useState(false);
 
-  useEffect(() => { loadSets().then(setSets); loadPrefs(userId).then(setPrefs); }, [userId]);
+  useEffect(() => {
+    loadSets().then(setSets); loadSpecies().then(setSpecies); loadIllustrators().then(setArtists);
+    loadLookups().then(setLk); loadPrefs(userId).then(setPrefs);
+  }, [userId]);
 
   const eras = useMemo(() => erasOf(sets), [sets]);
-  const byId = useMemo(() => new Map(sets.map((s) => [s.id, s])), [sets]);
+  const byName = useMemo(() => new Map(species.map((s) => [s.name.toLowerCase(), s])), [species]);
+  const artistByLower = useMemo(() => new Map(artists.map((a) => [a.toLowerCase(), a])), [artists]);
   const eraOn = (e: string) => prefs.some((p) => p.kind === "series" && p.value === e);
-  const chosenSets = prefs.filter((p) => p.kind === "set");
+  const of = (k: Pref["kind"]) => prefs.filter((p) => p.kind === k);
 
   async function add(kind: Pref["kind"], value: string) {
     setError(null);
+    if (prefs.some((p) => p.kind === kind && p.value.toLowerCase() === value.toLowerCase())) return;
     const { data, error } = await supabase.from("trade_preferences").insert({ user_id: userId, kind, value }).select("id, kind, value").single();
     if (error) setError(error.message); else setPrefs((p) => [...p, data as Pref]);
   }
@@ -32,15 +47,64 @@ export function PreferencesEditor({ userId }: { userId: string }) {
     const existing = prefs.find((p) => p.kind === "series" && p.value === e);
     if (existing) remove(existing); else add("series", e);
   }
+  function addMon(e: FormEvent) {
+    e.preventDefault();
+    const s = byName.get(mon.trim().toLowerCase());
+    if (!s) { setError("Pick a Pokémon from the list."); return; }
+    add("pokemon", String(s.dex)); setMon("");
+  }
+  function addArtist(e: FormEvent) {
+    e.preventDefault();
+    const a = artistByLower.get(artist.trim().toLowerCase());
+    if (!a) { setError("Pick an illustrator from the list. Names match how they're printed on cards."); return; }
+    add("illustrator", a); setArtist("");
+  }
+
+  const Chips = ({ list }: { list: Pref[] }) => list.length === 0 ? null : (
+    <div className="chips">
+      {list.map((p) => (
+        <button key={p.id} type="button" className="chip" aria-pressed="true" onClick={() => remove(p)} aria-label={`Remove ${prefLabel(p, lk)}`}>
+          {prefLabel(p, lk).replace(/^Art by /, "")} ✕
+        </button>
+      ))}
+    </div>
+  );
 
   const visibleEras = showAllEras ? eras : eras.slice(0, 6);
+  const mons = of("pokemon"), arts = of("illustrator"), chosenSets = of("set");
 
   return (
-    <div className="stack">
+    <div className="stack" style={{ gap: 18 }}>
       <p className="small muted">
-        Besides your exact want list, what are you open to? When someone has cards from these eras or sets,
-        we'll count them as a match and suggest them in trades.
+        Beyond your exact want list, what do you love collecting? Cards that fit any of these count as matches,
+        get suggested in trades, and show on your profile.
       </p>
+
+      <form className="stack" style={{ gap: 8 }} onSubmit={addMon}>
+        <label className="field"><span>Favorite Pokémon</span>
+          <div className="row">
+            <input className="input grow" list="species-list" value={mon} onChange={(e) => setMon(e.target.value)}
+              placeholder={species.length ? "Start typing, e.g. Eevee" : "Loading Pokémon…"} disabled={mons.length >= MAX_FAVS} />
+            <button className="btn small" disabled={!mon.trim() || mons.length >= MAX_FAVS}>Add</button>
+          </div>
+        </label>
+        <datalist id="species-list">{species.map((s) => <option key={s.dex} value={s.name} />)}</datalist>
+        <Chips list={mons} />
+        <span className="tiny muted">Counts every card of that Pokémon, including ex, V and Mega versions. Up to {MAX_FAVS}.</span>
+      </form>
+
+      <form className="stack" style={{ gap: 8 }} onSubmit={addArtist}>
+        <label className="field"><span>Favorite card illustrators</span>
+          <div className="row">
+            <input className="input grow" list="artist-list" value={artist} onChange={(e) => setArtist(e.target.value)}
+              placeholder={artists.length ? "e.g. Mitsuhiro Arita" : "Loading illustrators…"} disabled={arts.length >= MAX_FAVS} />
+            <button className="btn small" disabled={!artist.trim() || arts.length >= MAX_FAVS}>Add</button>
+          </div>
+        </label>
+        <datalist id="artist-list">{artists.map((a) => <option key={a} value={a} />)}</datalist>
+        <Chips list={arts} />
+        <span className="tiny muted">The name printed in small type at the bottom of the card. Up to {MAX_FAVS}.</span>
+      </form>
 
       <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0, gap: 8 }}>
         <legend className="small bold muted" style={{ marginBottom: 8 }}>Eras</legend>
@@ -72,30 +136,22 @@ export function PreferencesEditor({ userId }: { userId: string }) {
           </label>
           <button type="button" className="btn small" disabled={!pick} onClick={() => { add("set", pick); setPick(""); }}>Add</button>
         </div>
-        {chosenSets.length > 0 && (
-          <div className="chips">
-            {chosenSets.map((p) => (
-              <button key={p.id} type="button" className="chip" aria-pressed="true" onClick={() => remove(p)} aria-label={`Remove ${prefLabel(p, byId)}`}>
-                {prefLabel(p, byId)} ✕
-              </button>
-            ))}
-          </div>
-        )}
+        <Chips list={chosenSets} />
       </div>
       <ErrorBox message={error} />
     </div>
   );
 }
 
-/** Read-only pills of a trader's preferences. */
+/** Read-only pills of a trader's favorites and preferences. */
 export function PreferencePills({ userId, empty }: { userId: string; empty?: string }) {
   const [prefs, setPrefs] = useState<Pref[] | null>(null);
-  const [byId, setById] = useState<Map<string, CardSet>>(new Map());
-  useEffect(() => {
-    loadPrefs(userId).then(setPrefs);
-    loadSets().then((s) => setById(new Map(s.map((x) => [x.id, x]))));
-  }, [userId]);
+  const [lk, setLk] = useState<PrefLookups>(emptyLookups);
+  useEffect(() => { loadPrefs(userId).then(setPrefs); loadLookups().then(setLk); }, [userId]);
   if (!prefs) return null;
   if (!prefs.length) return empty ? <p className="small muted">{empty}</p> : null;
-  return <div className="chips">{prefs.map((p) => <span key={p.id} className="pill blue">{prefLabel(p, byId)}</span>)}</div>;
+  const order: Pref["kind"][] = ["pokemon", "illustrator", "set", "series"];
+  const sorted = [...prefs].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
+  const cls = (k: Pref["kind"]) => (k === "pokemon" ? "gold" : k === "illustrator" ? "green" : "blue");
+  return <div className="chips">{sorted.map((p) => <span key={p.id} className={`pill ${cls(p.kind)}`}>{prefLabel(p, lk)}</span>)}</div>;
 }

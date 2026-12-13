@@ -13,6 +13,7 @@ const cors = {
 type CardRow = {
   id: string; name: string; set_id: string; set_name: string; number: string;
   rarity: string | null; image_small: string | null; image_large: string | null;
+  artist?: string | null; dex?: number[];
 };
 type PriceRow = {
   card_id: string; variant: string; low: number | null; mid: number | null;
@@ -28,7 +29,7 @@ async function fromPokemonTcg(q: string): Promise<{ cards: CardRow[]; prices: Pr
   const safe = q.replace(/["\\]/g, "").trim();
   const query = /^[a-z0-9]+-[a-z0-9]+$/i.test(safe) ? `id:${safe}` : `name:"${safe}*"`;
   const url = `https://api.pokemontcg.io/v2/cards?q=${encodeURIComponent(query)}&pageSize=30&orderBy=-set.releaseDate` +
-    `&select=id,name,number,rarity,set,images,tcgplayer`;
+    `&select=id,name,number,rarity,set,images,tcgplayer,artist,nationalPokedexNumbers`;
   const res = await fetch(url, { headers: key ? { "X-Api-Key": key } : {}, signal: AbortSignal.timeout(12000) });
   if (!res.ok) throw new Error(`pokemontcg.io ${res.status}`);
   const body = await res.json();
@@ -47,6 +48,7 @@ async function fromPokemonTcg(q: string): Promise<{ cards: CardRow[]; prices: Pr
       id: c.id, name: c.name, set_id: c.set?.id ?? "", set_name: c.set?.name ?? "",
       number: String(c.number ?? ""), rarity: c.rarity ?? null,
       image_small: c.images?.small ?? null, image_large: c.images?.large ?? null,
+      artist: c.artist ?? null, dex: Array.isArray(c.nationalPokedexNumbers) ? c.nationalPokedexNumbers : [],
     });
     for (const [variant, p] of Object.entries(c.tcgplayer?.prices ?? {})) {
       const v = p as Record<string, unknown>;
@@ -73,6 +75,7 @@ async function fromTcgdex(q: string): Promise<{ cards: CardRow[]; prices: PriceR
       id: c.id, name: c.name, set_id: c.set?.id ?? "", set_name: c.set?.name ?? "",
       number: String(c.localId ?? ""), rarity: c.rarity ?? null,
       image_small: c.image ? `${c.image}/low.webp` : null, image_large: c.image ? `${c.image}/high.webp` : null,
+      artist: c.illustrator ?? null, dex: Array.isArray(c.dexId) ? c.dexId : [],
     });
     const tp = c.pricing?.tcgplayer ?? {};
     for (const [variant, p] of Object.entries(tp)) {

@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { profileReady, useAuth } from "../lib/auth";
-import { CONDITION_NAMES, SPOT_KIND, estValue, money, type Card, type Condition, type Spot } from "../lib/types";
-import { loadPrefs, loadSets, prefHit, prefLabel, type CardSet, type Pref } from "../lib/prefs";
+import { CONDITION_NAMES, estValue, money, type Card, type Condition } from "../lib/types";
+import { emptyLookups, loadLookups, loadPrefs, prefCovers, prefHit, prefLabel, type Pref, type PrefLookups } from "../lib/prefs";
 import { Avatar, ErrorBox, Loading, Stars, Thumb } from "../components/ui";
 
 type Have = { id: string; user_id: string; condition: Condition; quantity: number; card: Card };
@@ -11,21 +11,15 @@ type Stats = { avg_rating: number | null; review_count: number; completed_trades
 type Filter = "wants" | "prefs" | "all";
 type Tagged = Have & { wanted: boolean; prefHit: string | null };
 
-function nextSaturday2pm() {
-  const d = new Date();
-  d.setDate(d.getDate() + ((6 - d.getDay() + 7) % 7 || 7));
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T14:00`;
-}
 
 const sectionLabel = { fontFamily: "Inter", letterSpacing: "0.06em", textTransform: "uppercase" as const, fontWeight: 700, fontSize: 13 };
 
 /** One side of the trade: filter tabs (wants / preferences / all), optional narrowing by a single preference, and the card list. */
 function Side(props: {
   title: string; whose: string; items: Tagged[]; sel: Set<string>; onToggle: (id: string) => void;
-  prefs: Pref[]; setsById: Map<string, CardSet>; prices: Map<string, number | null>; empty: string; initial: Filter;
+  prefs: Pref[]; lk: PrefLookups; prices: Map<string, number | null>; empty: string; initial: Filter;
 }) {
-  const { title, whose, items, sel, onToggle, prefs, setsById, prices, empty, initial } = props;
+  const { title, whose, items, sel, onToggle, prefs, lk, prices, empty, initial } = props;
   const [filter, setFilter] = useState<Filter>(initial);
   const [onePref, setOnePref] = useState<string>("");
   useEffect(() => setFilter(initial), [initial]);
@@ -36,8 +30,7 @@ function Side(props: {
     if (!onePref) return true;
     const p = prefs.find((x) => x.id === onePref);
     if (!p) return true;
-    const set = setsById.get(h.card.set_id);
-    return p.kind === "set" ? h.card.set_id === p.value : set?.series === p.value;
+    return prefCovers(p, h.card, lk);
   };
   const shown = items.filter((h) =>
     sel.has(h.id) ||
@@ -58,7 +51,7 @@ function Side(props: {
           {filter === "prefs" && prefs.length > 1 && (
             <div className="chips">
               <button className="chip" aria-pressed={!onePref} onClick={() => setOnePref("")}>All preferences</button>
-              {prefs.map((p) => <button key={p.id} className="chip" aria-pressed={onePref === p.id} onClick={() => setOnePref(p.id)}>{prefLabel(p, setsById)}</button>)}
+              {prefs.map((p) => <button key={p.id} className="chip" aria-pressed={onePref === p.id} onClick={() => setOnePref(p.id)}>{prefLabel(p, lk)}</button>)}
             </div>
           )}
           {filter === "prefs" && prefs.length === 0 && <p className="small muted">{whose === "Their" ? "They haven't" : "You haven't"} set any era or set preferences.</p>}
@@ -97,13 +90,10 @@ export default function NewTrade() {
   const [theirWants, setTheirWants] = useState<Set<string>>(new Set());
   const [myPrefs, setMyPrefs] = useState<Pref[]>([]);
   const [theirPrefs, setTheirPrefs] = useState<Pref[]>([]);
-  const [setsById, setSetsById] = useState<Map<string, CardSet>>(new Map());
+  const [lk, setLk] = useState<PrefLookups>(emptyLookups);
   const [prices, setPrices] = useState<Map<string, number | null>>(new Map());
   const [get, setGet] = useState<Set<string>>(new Set());
   const [give, setGive] = useState<Set<string>>(new Set());
-  const [spots, setSpots] = useState<Spot[]>([]);
-  const [spot, setSpot] = useState("");
-  const [when, setWhen] = useState(nextSaturday2pm());
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -117,21 +107,20 @@ export default function NewTrade() {
       const { data: st } = await supabase.rpc("trader_stats", { p_user: userId });
       setStats((st as Stats[] | null)?.[0] ?? null);
       const sel = "id, user_id, condition, quantity, card:cards(*)";
-      const [{ data: t }, { data: m }, { data: mw }, { data: tw }, { data: sp }, mp, tp, sets] = await Promise.all([
+      const [{ data: t }, { data: m }, { data: mw }, { data: tw }, mp, tp, lookups] = await Promise.all([
         supabase.from("haves").select(sel).eq("user_id", userId),
         supabase.from("haves").select(sel).eq("user_id", profile.id),
         supabase.from("wants").select("card_id").eq("user_id", profile.id),
         supabase.from("wants").select("card_id").eq("user_id", userId),
-        supabase.from("meetup_spots").select("id, name, kind, address, town, county, phone, hours_note").order("county").order("town"),
-        loadPrefs(profile.id), loadPrefs(userId), loadSets(),
+        loadPrefs(profile.id), loadPrefs(userId), loadLookups(),
       ]);
       const tl = (t ?? []) as unknown as Have[];
       const ml = (m ?? []) as unknown as Have[];
       const mwS = new Set((mw ?? []).map((w) => w.card_id));
       const twS = new Set((tw ?? []).map((w) => w.card_id));
-      setTheirs(tl); setMine(ml); setSpots((sp ?? []) as Spot[]);
+      setTheirs(tl); setMine(ml);
       setMyWants(mwS); setTheirWants(twS); setMyPrefs(mp); setTheirPrefs(tp);
-      setSetsById(new Map(sets.map((s) => [s.id, s])));
+      setLk(lookups);
       const ids = [...new Set([...tl, ...ml].map((h) => h.card.id))];
       const { data: p } = ids.length ? await supabase.from("card_market").select("card_id, market").in("card_id", ids) : { data: [] };
       setPrices(new Map((p ?? []).map((x: { card_id: string; market: number | null }) => [x.card_id, x.market])));
@@ -143,10 +132,10 @@ export default function NewTrade() {
   }, [profile, userId, params]);
 
   const tag = (list: Have[], wants: Set<string>, prefs: Pref[]): Tagged[] =>
-    list.map((h) => ({ ...h, wanted: wants.has(h.card.id), prefHit: wants.has(h.card.id) ? null : prefHit(prefs, h.card.set_id, setsById) }))
+    list.map((h) => ({ ...h, wanted: wants.has(h.card.id), prefHit: wants.has(h.card.id) ? null : prefHit(prefs, h.card, lk) }))
       .sort((a, b) => Number(b.wanted) - Number(a.wanted) || Number(!!b.prefHit) - Number(!!a.prefHit));
-  const theirTagged = useMemo(() => tag(theirs, myWants, myPrefs), [theirs, myWants, myPrefs, setsById]); // eslint-disable-line react-hooks/exhaustive-deps
-  const myTagged = useMemo(() => tag(mine, theirWants, theirPrefs), [mine, theirWants, theirPrefs, setsById]); // eslint-disable-line react-hooks/exhaustive-deps
+  const theirTagged = useMemo(() => tag(theirs, myWants, myPrefs), [theirs, myWants, myPrefs, lk]); // eslint-disable-line react-hooks/exhaustive-deps
+  const myTagged = useMemo(() => tag(mine, theirWants, theirPrefs), [mine, theirWants, theirPrefs, lk]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const initialFor = (items: Tagged[]): Filter => items.some((h) => h.wanted) ? "wants" : items.some((h) => h.prefHit) ? "prefs" : "all";
 
@@ -172,7 +161,7 @@ export default function NewTrade() {
     if (!profile) return;
     setBusy(true); setError(null);
     const { data: trade, error: e1 } = await supabase.from("trades").insert({
-      proposer_id: profile.id, recipient_id: userId, meetup_spot_id: spot, meetup_at: new Date(when).toISOString(),
+      proposer_id: profile.id, recipient_id: userId,
     }).select("id").single();
     if (e1 || !trade) { setError(e1?.message ?? "Couldn't create the trade."); setBusy(false); return; }
     const items = [
@@ -189,7 +178,7 @@ export default function NewTrade() {
   if (other === null) return <div className="empty">Trader not found.</div>;
 
   const ready = profileReady(profile);
-  const canSend = ready && get.size > 0 && give.size > 0 && !!spot && !!when && !busy;
+  const canSend = ready && get.size > 0 && give.size > 0 && !busy;
 
   return (
     <>
@@ -206,7 +195,7 @@ export default function NewTrade() {
       {theirPrefs.length > 0 && (
         <div className="card stack" style={{ gap: 8 }}>
           <span className="small bold">{other.display_name} is also open to</span>
-          <div className="chips">{theirPrefs.map((p) => <span key={p.id} className="pill blue">{prefLabel(p, setsById)}</span>)}</div>
+          <div className="chips">{theirPrefs.map((p) => <span key={p.id} className="pill blue">{prefLabel(p, lk)}</span>)}</div>
           <span className="tiny muted">Cards you have from these are marked below so you can suggest them.</span>
         </div>
       )}
@@ -214,10 +203,10 @@ export default function NewTrade() {
       {!ready && <Link to="/profile" className="notice">Confirm your age on your profile before sending a trade.</Link>}
 
       <Side title="You get" whose="Your" items={theirTagged} sel={get} onToggle={(id) => toggle(get, id, setGet)}
-        prefs={myPrefs} setsById={setsById} prices={prices} initial={initialFor(theirTagged)}
+        prefs={myPrefs} lk={lk} prices={prices} initial={initialFor(theirTagged)}
         empty={`${other.display_name} hasn't listed any cards yet.`} />
       <Side title="You give" whose="Their" items={myTagged} sel={give} onToggle={(id) => toggle(give, id, setGive)}
-        prefs={theirPrefs} setsById={setsById} prices={prices} initial={initialFor(myTagged)}
+        prefs={theirPrefs} lk={lk} prices={prices} initial={initialFor(myTagged)}
         empty="Your haves list is empty. Add cards from search first." />
 
       <div className="card stack">
@@ -227,26 +216,7 @@ export default function NewTrade() {
       </div>
 
       <section className="stack">
-        <h2>Meet at a safe spot</h2>
-        {spots.length === 0 ? (
-          <div className="notice">No approved meetup spots yet. We're signing up Delaware card shops, police stations and libraries. Check back soon.</div>
-        ) : (
-          <>
-            <label className="field"><span>Meetup spot</span>
-              <select className="select" value={spot} onChange={(e) => setSpot(e.target.value)}>
-                <option value="">Choose a spot…</option>
-                {(["New Castle", "Kent", "Sussex"] as const).map((c) => {
-                  const list = spots.filter((s) => s.county === c);
-                  return list.length ? <optgroup key={c} label={`${c} County`}>{list.map((s) => <option key={s.id} value={s.id}>{s.name} · {SPOT_KIND[s.kind]} · {s.town}</option>)}</optgroup> : null;
-                })}
-              </select>
-            </label>
-            <label className="field"><span>Day and time</span>
-              <input className="input" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} min={new Date().toISOString().slice(0, 16)} />
-            </label>
-            <p className="tiny muted">Meet during the spot's open hours and stay inside.</p>
-          </>
-        )}
+        <div className="notice">You'll pick the meetup spot and time together after {other.display_name} accepts the cards. Set your preferred spot on your profile so it's suggested first.</div>
         <label className="field"><span>Note to {other.display_name} (optional)</span>
           <textarea className="textarea" rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Anything they should know?" />
         </label>
@@ -254,7 +224,7 @@ export default function NewTrade() {
 
       <ErrorBox message={error} />
       <button className="btn block" disabled={!canSend} onClick={send}>{busy ? "Sending…" : "Send trade request"}</button>
-      {!canSend && ready && <p className="tiny muted center">Pick at least one card each way and a meetup spot.</p>}
+      {!canSend && ready && <p className="tiny muted center">Pick at least one card each way.</p>}
     </>
   );
 }

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { CONDITION_NAMES, estValue, money, type Card, type Condition } from "../lib/types";
-import { loadPrefs, loadSets, prefHit, type CardSet, type Pref } from "../lib/prefs";
+import { emptyLookups, loadLookups, loadPrefs, prefHit, type Pref, type PrefLookups } from "../lib/prefs";
 import { Avatar, Loading, Thumb } from "./ui";
 import { friendIds } from "../lib/friends";
 
@@ -28,7 +28,7 @@ export function Feed({ kind, me }: { kind: "haves" | "wants"; me: string }) {
   const [myHaves, setMyHaves] = useState<Set<string>>(new Set());
   const [myWants, setMyWants] = useState<Set<string>>(new Set());
   const [myPrefs, setMyPrefs] = useState<Pref[]>([]);
-  const [setsById, setSetsById] = useState<Map<string, CardSet>>(new Map());
+  const [lk, setLk] = useState<PrefLookups>(emptyLookups);
   const [filter, setFilter] = useState<"all" | "me" | "friends">("all");
   const [friends, setFriends] = useState<Set<string>>(new Set());
 
@@ -36,12 +36,12 @@ export function Feed({ kind, me }: { kind: "haves" | "wants"; me: string }) {
     setRows(null);
     const cond = kind === "haves" ? "condition" : "min_condition";
     (async () => {
-      const [{ data }, { data: h }, { data: w }, prefs, sets] = await Promise.all([
+      const [{ data }, { data: h }, { data: w }, prefs, lookups] = await Promise.all([
         supabase.from(kind).select(`id, user_id, created_at, ${cond}, card:cards(*), owner:profiles(display_name, town)`)
           .neq("user_id", me).order("created_at", { ascending: false }).limit(50),
         supabase.from("haves").select("card_id").eq("user_id", me),
         supabase.from("wants").select("card_id").eq("user_id", me),
-        loadPrefs(me), loadSets(),
+        loadPrefs(me), loadLookups(),
       ]);
       setFriends(await friendIds(me));
       const list = ((data ?? []) as unknown as Row[]).filter((r) => r.card);
@@ -51,7 +51,7 @@ export function Feed({ kind, me }: { kind: "haves" | "wants"; me: string }) {
       setMyHaves(new Set((h ?? []).map((x) => x.card_id)));
       setMyWants(new Set((w ?? []).map((x) => x.card_id)));
       setMyPrefs(prefs);
-      setSetsById(new Map(sets.map((s) => [s.id, s])));
+      setLk(lookups);
       setRows(list);
     })();
   }, [kind, me]);
@@ -60,12 +60,12 @@ export function Feed({ kind, me }: { kind: "haves" | "wants"; me: string }) {
     const card = r.card!;
     if (kind === "haves") {
       const wanted = myWants.has(card.id);
-      const pref = wanted ? null : prefHit(myPrefs, card.set_id, setsById);
+      const pref = wanted ? null : prefHit(myPrefs, card, lk);
       return { r, forMe: wanted || !!pref, tag: wanted ? { cls: "green", text: "On your want list" } : pref ? { cls: "blue", text: `Fits your prefs: ${pref}` } : null };
     }
     const iHave = myHaves.has(card.id);
     return { r, forMe: iHave, tag: iHave ? { cls: "green", text: "You have this" } : null };
-  }), [rows, kind, myWants, myHaves, myPrefs, setsById]);
+  }), [rows, kind, myWants, myHaves, myPrefs, lk]);
 
   if (!rows) return <Loading />;
   const shown = filter === "me" ? tagged.filter((t) => t.forMe) : filter === "friends" ? tagged.filter((t) => friends.has(t.r.user_id)) : tagged;

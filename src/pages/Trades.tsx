@@ -14,11 +14,11 @@ export type TradeRow = {
 
 export const TRADE_SELECT = "id, status, meetup_at, created_at, proposer_id, recipient_id, " +
   "proposer:profiles!trades_proposer_id_fkey(display_name), recipient:profiles!trades_recipient_id_fkey(display_name), " +
-  "spot:meetup_spots(name, town)";
+  "spot:meetup_spots!trades_meetup_spot_id_fkey(name, town)";
 
 export const STATUS: Record<TradeStatus, { label: string; cls: string }> = {
   proposed: { label: "Waiting for reply", cls: "amber" },
-  accepted: { label: "Meetup set", cls: "blue" },
+  accepted: { label: "Accepted", cls: "blue" },
   completed: { label: "Completed", cls: "green" },
   declined: { label: "Declined", cls: "gray" },
   cancelled: { label: "Cancelled", cls: "gray" },
@@ -26,7 +26,7 @@ export const STATUS: Record<TradeStatus, { label: string; cls: string }> = {
 };
 
 export const when = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "No time set";
+  iso ? new Date(iso).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "Meetup not set yet";
 
 export default function Trades() {
   const { profile } = useAuth();
@@ -54,7 +54,9 @@ export default function Trades() {
           <span className="bold">{other?.display_name ?? "Trader"}</span>
           <span className="small muted ellipsis">{t.spot ? `${t.spot.name} · ` : ""}{when(t.meetup_at)}</span>
         </div>
-        <span className={`pill ${needsMe ? "gold" : STATUS[t.status].cls}`}>{needsMe ? "Your reply" : STATUS[t.status].label}</span>
+        <span className={`pill ${needsMe ? "gold" : STATUS[t.status].cls}`}>
+          {needsMe ? "Your reply" : t.status === "accepted" ? (t.meetup_at ? "Meetup set" : "Pick meetup") : STATUS[t.status].label}
+        </span>
       </Link>
     );
   };

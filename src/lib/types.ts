@@ -12,11 +12,12 @@ export const COUNTIES: County[] = ["New Castle", "Kent", "Sussex"];
 export type Card = {
   id: string; name: string; set_id: string; set_name: string; number: string;
   rarity: string | null; image_small: string | null; image_large: string | null;
+  artist?: string | null; dex?: number[] | null;
 };
 
 export type Profile = {
   id: string; display_name: string; town: string | null; county: County | null;
-  is_adult: boolean; guardian_consent: boolean; username: string;
+  is_adult: boolean; guardian_consent: boolean; username: string; preferred_spot_id: string | null;
 };
 
 export type TradeStatus = "proposed" | "accepted" | "declined" | "cancelled" | "completed" | "disputed";

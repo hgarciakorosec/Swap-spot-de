@@ -95,6 +95,7 @@ export default function Friends() {
               <div className="empty">No friends yet. Add someone by username, or tap "Add as a friend" after a trade.</div>
             ) : friends.map((f) => (
               <Person key={f.id} f={f}>
+                <Link className="btn small ghost" to={`/u/${other(f).id}`}>Binder</Link>
                 <Link className="btn small" to={`/trade/new/${other(f).id}`}>Trade</Link>
                 <button className="linkbtn small" style={{ color: "var(--red)" }} onClick={() => act("remove_friendship", { p_id: f.id })}>Remove</button>
               </Person>

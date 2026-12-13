@@ -6,11 +6,13 @@ import { CONDITION_NAMES, SPOT_KIND, money, type Card, type Condition, type Spot
 import { ErrorBox, Loading, Thumb } from "../components/ui";
 import { STATUS, when } from "./Trades";
 import { FriendButton } from "../components/FriendButton";
+import { MeetupPlanner } from "../components/MeetupPlanner";
 
 type Trade = {
   id: string; status: TradeStatus; meetup_at: string | null; proposer_id: string; recipient_id: string;
   proposer_checked_in_at: string | null; recipient_checked_in_at: string | null;
   proposer_completed_at: string | null; recipient_completed_at: string | null;
+  suggested_spot_id: string | null; suggested_at: string | null; suggested_by: string | null;
   proposer: { display_name: string } | null; recipient: { display_name: string } | null;
   spot: Pick<Spot, "name" | "kind" | "address" | "town" | "phone" | "hours_note"> | null;
 };
@@ -37,9 +39,9 @@ export default function TradeDetail() {
 
   const load = useCallback(async () => {
     const { data } = await supabase.from("trades").select(
-      "id, status, meetup_at, proposer_id, recipient_id, proposer_checked_in_at, recipient_checked_in_at, proposer_completed_at, recipient_completed_at, " +
+      "id, status, meetup_at, proposer_id, recipient_id, proposer_checked_in_at, recipient_checked_in_at, proposer_completed_at, recipient_completed_at, suggested_spot_id, suggested_at, suggested_by, " +
       "proposer:profiles!trades_proposer_id_fkey(display_name), recipient:profiles!trades_recipient_id_fkey(display_name), " +
-      "spot:meetup_spots(name, kind, address, town, phone, hours_note)").eq("id", id).maybeSingle();
+      "spot:meetup_spots!trades_meetup_spot_id_fkey(name, kind, address, town, phone, hours_note)").eq("id", id).maybeSingle();
     setTrade(data as unknown as Trade | null);
     if (!data) return;
     const [{ data: it }, { data: m }, { data: r }] = await Promise.all([
@@ -116,15 +118,22 @@ export default function TradeDetail() {
         <span className={`pill ${STATUS[trade.status].cls}`}>{STATUS[trade.status].label}</span>
       </div>
 
-      <div className="hero">
-        <span className="display" style={{ fontSize: 22, fontWeight: 600 }}>{trade.spot?.name ?? "Meetup spot"}</span>
-        <span className="sub">{when(trade.meetup_at)}{trade.spot ? ` · ${SPOT_KIND[trade.spot.kind]}` : ""}</span>
-        {trade.spot && <span className="sub">{trade.spot.address}</span>}
-        {trade.spot && (
+      {trade.meetup_at && trade.spot ? (
+        <div className="hero">
+          <span className="display" style={{ fontSize: 22, fontWeight: 600 }}>{trade.spot.name}</span>
+          <span className="sub">{when(trade.meetup_at)} · {SPOT_KIND[trade.spot.kind]}</span>
+          <span className="sub">{trade.spot.address}</span>
           <a className="btn small" style={{ background: "#fff", color: "var(--ink)", alignSelf: "flex-start" }}
             href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(trade.spot.name + " " + trade.spot.address)}`} target="_blank" rel="noreferrer">Directions</a>
-        )}
-      </div>
+        </div>
+      ) : (
+        <div className="hero">
+          <span className="display" style={{ fontSize: 20, fontWeight: 600 }}>
+            {trade.status === "proposed" ? "Step 1: agree on the cards" : trade.status === "accepted" ? "Step 2: set up the meetup" : "No meetup"}
+          </span>
+          <span className="sub">{trade.status === "proposed" ? "Once the trade is accepted, you'll pick a spot and time together." : trade.status === "accepted" ? "Cards are agreed. Pick a safe spot and time below." : ""}</span>
+        </div>
+      )}
 
       <section className="stack"><h2>You get · {money(sum(getItems))}</h2><ItemList list={getItems} /></section>
       <section className="stack"><h2>You give · {money(sum(giveItems))}</h2><ItemList list={giveItems} /></section>
@@ -139,7 +148,12 @@ export default function TradeDetail() {
       )}
       {trade.status === "proposed" && iAmProposer && <p className="small muted">Waiting for {otherName} to accept.</p>}
 
-      {trade.status === "accepted" && (
+      {trade.status === "accepted" && !trade.meetup_at && (
+        <MeetupPlanner tradeId={id} meId={profile.id} otherId={otherId} otherName={otherName}
+          suggestedSpotId={trade.suggested_spot_id} suggestedAt={trade.suggested_at} suggestedBy={trade.suggested_by} onChange={load} />
+      )}
+
+      {trade.status === "accepted" && trade.meetup_at && (
         <section className="stack">
           <h2>At the meetup</h2>
           <ol className="stack" style={{ listStyle: "none", margin: 0, padding: 0, gap: 8 }}>
@@ -152,6 +166,10 @@ export default function TradeDetail() {
             : !myDone
               ? <button className="btn green block" disabled={busy} onClick={() => act("confirm_trade_complete", { p_trade: id })}>Trade complete</button>
               : <p className="small muted center">You confirmed. Waiting for {otherName}.</p>}
+          {!myCheckIn && !theirCheckIn && (
+            <button className="linkbtn small" style={{ alignSelf: "center" }} disabled={busy}
+              onClick={() => act("suggest_meetup", { p_trade: id, p_spot: trade.suggested_spot_id, p_at: trade.suggested_at })}>Need to change the time or place?</button>
+          )}
         </section>
       )}
 

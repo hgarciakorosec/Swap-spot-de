@@ -5,6 +5,7 @@ import { useAuth } from "../lib/auth";
 import { Avatar, Loading } from "../components/ui";
 import { PreferencePills } from "../components/Preferences";
 import { FriendButton } from "../components/FriendButton";
+import { FriendBinder } from "../components/FriendBinder";
 
 type Review = { id: string; rating: number; tags: string[]; comment: string | null; created_at: string; reviewer: { display_name: string } | null };
 type Stats = { avg_rating: number | null; review_count: number; completed_trades: number };
@@ -60,13 +61,14 @@ export default function Trader() {
         <div className="card grow center"><div className="display" style={{ fontSize: 24, fontWeight: 700 }}>{stats?.completed_trades ?? 0}</div><span className="tiny muted">Trades</span></div>
         <div className="card grow center"><div className="display" style={{ fontSize: 24, fontWeight: 700 }}>{stats?.review_count ?? 0}</div><span className="tiny muted">Reviews</span></div>
       </div>
-      <section className="stack"><h2>Open to trading for</h2><PreferencePills userId={id} empty="No set or era preferences yet." /></section>
+      <section className="stack"><h2>Favorites &amp; open to</h2><PreferencePills userId={id} empty="No favorites or preferences yet." /></section>
       {profile && profile.id !== id && (
         <div className="row" style={{ flexWrap: "wrap", alignItems: "flex-start" }}>
           <Link to={`/trade/new/${id}`} className="btn small">Start a trade</Link>
           <FriendButton userId={id} name={p.display_name} />
         </div>
       )}
+      <FriendBinder userId={id} name={p.display_name} />
       <section className="stack"><h2>Reviews</h2><Reviews userId={id} /></section>
     </>
   );

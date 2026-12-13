@@ -12,8 +12,8 @@ type Match = {
 };
 const isTwoWay = (m: Match) => m.they_have_my_wants + m.they_have_my_prefs > 0 && m.i_have_their_wants + m.i_have_their_prefs > 0;
 function summary(m: Match) {
-  const get = [m.they_have_my_wants && `${m.they_have_my_wants} of your wants`, m.they_have_my_prefs && `${m.they_have_my_prefs} in your preferred sets`].filter(Boolean).join(" + ");
-  const give = [m.i_have_their_wants && `${m.i_have_their_wants} of their wants`, m.i_have_their_prefs && `${m.i_have_their_prefs} in their preferred sets`].filter(Boolean).join(" + ");
+  const get = [m.they_have_my_wants && `${m.they_have_my_wants} of your wants`, m.they_have_my_prefs && `${m.they_have_my_prefs} that fit your favorites`].filter(Boolean).join(" + ");
+  const give = [m.i_have_their_wants && `${m.i_have_their_wants} of their wants`, m.i_have_their_prefs && `${m.i_have_their_prefs} that fit their favorites`].filter(Boolean).join(" + ");
   return [get && `Has ${get}`, give && `you have ${give}`].filter(Boolean).join(" · ");
 }
 type Want = { id: string; card: Card | null; price: { market: number | null } | null };
@@ -53,7 +53,7 @@ export default function Home() {
           {profile ? `Hi ${profile.display_name.split(" ")[0]}.` : "Hi."} {matches?.length ? "Traders near you have cards you want." : "Add cards to start matching."}
         </h1>
         <p className="sub">Add what you have and what you want. We'll find traders who fit both ways.</p>
-        <Link to="/profile#prefs" className="small bold" style={{ color: "var(--gold)" }}>Open to whole sets or eras? Set your trade preferences</Link>
+        <Link to="/profile#prefs" className="small bold" style={{ color: "var(--gold)" }}>Pick your favorite Pokémon, illustrators and sets</Link>
       </div>
 
       <div className="seg" role="tablist" aria-label="Feed">

@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
-import { COUNTIES, type County } from "../lib/types";
+import { COUNTIES, SPOT_KIND, type County, type Spot } from "../lib/types";
 import { ErrorBox } from "../components/ui";
 import { Reviews } from "./Trader";
 import { PreferencesEditor } from "../components/Preferences";
@@ -13,6 +13,8 @@ export default function Profile() {
   const [username, setUsername] = useState("");
   const [town, setTown] = useState("");
   const [county, setCounty] = useState<County | "">("");
+  const [prefSpot, setPrefSpot] = useState("");
+  const [spots, setSpots] = useState<Spot[]>([]);
   const [age, setAge] = useState<"" | "adult" | "minor">("");
   const [guardian, setGuardian] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -20,12 +22,17 @@ export default function Profile() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    supabase.from("meetup_spots").select("id, name, kind, address, town, county, phone, hours_note").order("county").order("town")
+      .then(({ data }) => setSpots((data ?? []) as Spot[]));
+  }, []);
+
+  useEffect(() => {
     if (window.location.hash === "#prefs") setTimeout(() => document.getElementById("prefs")?.scrollIntoView({ behavior: "smooth" }), 300);
   }, []);
 
   useEffect(() => {
     if (!profile) return;
-    setName(profile.display_name); setUsername(profile.username); setTown(profile.town ?? ""); setCounty(profile.county ?? "");
+    setName(profile.display_name); setUsername(profile.username); setTown(profile.town ?? ""); setCounty(profile.county ?? ""); setPrefSpot(profile.preferred_spot_id ?? "");
     setAge(profile.is_adult ? "adult" : profile.guardian_consent ? "minor" : "");
     setGuardian(profile.guardian_consent);
   }, [profile]);
@@ -37,7 +44,7 @@ export default function Profile() {
     if (!USERNAME_RE.test(u)) { setError("Usernames are 3 to 20 letters, numbers or underscores."); return; }
     setBusy(true); setError(null); setSaved(false);
     const { error } = await supabase.from("profiles").update({
-      username: u, display_name: name.trim(), town: town.trim() || null, county: county || null,
+      username: u, display_name: name.trim(), town: town.trim() || null, county: county || null, preferred_spot_id: prefSpot || null,
       is_adult: age === "adult", guardian_consent: age === "minor" && guardian,
     }).eq("id", profile.id);
     if (error) setError(friendlyError(error.message)); else { await refreshProfile(); setSaved(true); }
@@ -70,6 +77,17 @@ export default function Profile() {
         </div>
         <p className="tiny muted">Only your town is shown to other traders. Never put your street address here.</p>
 
+        <label className="field"><span>Preferred meetup spot</span>
+          <select className="select" value={prefSpot} onChange={(e) => setPrefSpot(e.target.value)}>
+            <option value="">No preference</option>
+            {(["New Castle", "Kent", "Sussex"] as const).map((c) => {
+              const list = spots.filter((s) => s.county === c);
+              return list.length ? <optgroup key={c} label={`${c} County`}>{list.map((s) => <option key={s.id} value={s.id}>{s.name} · {SPOT_KIND[s.kind]} · {s.town}</option>)}</optgroup> : null;
+            })}
+          </select>
+        </label>
+        <p className="tiny muted">Suggested first when you set up a meetup. The other trader can suggest theirs too.</p>
+
         <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0, gap: 8 }}>
           <legend className="small bold muted" style={{ marginBottom: 8 }}>Age (private, never shown to others)</legend>
           <label className="row small"><input type="radio" name="age" checked={age === "adult"} onChange={() => setAge("adult")} /> I'm 18 or older</label>
@@ -88,7 +106,7 @@ export default function Profile() {
       </form>
 
       <section className="card stack" id="prefs" style={{ scrollMarginTop: 72 }}>
-        <h2>Trade preferences</h2>
+        <h2>Favorites &amp; trade preferences</h2>
         <PreferencesEditor userId={profile.id} />
       </section>
 

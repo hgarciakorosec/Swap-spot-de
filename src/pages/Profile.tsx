@@ -56,6 +56,7 @@ export default function Profile() {
   return (
     <>
       <h1>Profile</h1>
+      <div className="split">
       <form className="card stack" onSubmit={save}>
         <label className="field"><span>Trader name</span>
           <input className="input" value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={40} />
@@ -109,6 +110,7 @@ export default function Profile() {
         <h2>Favorites &amp; trade preferences</h2>
         <PreferencesEditor userId={profile.id} />
       </section>
+      </div>
 
       <section className="stack">
         <h2>Your reviews</h2>

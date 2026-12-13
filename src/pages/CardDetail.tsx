@@ -63,9 +63,10 @@ export default function CardDetail() {
 
   return (
     <>
+      <div className="split">
       <div className="row" style={{ alignItems: "flex-start", gap: 16 }}>
         {card.image_large || card.image_small
-          ? <img src={card.image_large ?? card.image_small!} alt={card.name} style={{ width: 150, borderRadius: 10, boxShadow: "0 6px 18px rgba(21,23,42,.18)" }} />
+          ? <img src={card.image_large ?? card.image_small!} alt={card.name} style={{ width: "clamp(130px, 30vw, 240px)", borderRadius: 10, boxShadow: "0 6px 18px rgba(21,23,42,.18)" }} />
           : <span className="thumb" style={{ width: 150, height: 210 }} />}
         <div className="stack" style={{ gap: 8 }}>
           <h1>{card.name}</h1>
@@ -77,6 +78,7 @@ export default function CardDetail() {
         </div>
       </div>
 
+      <div className="stack">
       <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0 }}>
         <legend className="small bold muted" style={{ marginBottom: 8 }}>Condition</legend>
         <div className="seg">
@@ -108,6 +110,8 @@ export default function CardDetail() {
       <div className="row">
         <button className="btn ghost grow" onClick={addHave}>I have this</button>
         <button className="btn grow" onClick={toggleWant}>{mine.want ? "Remove from wants" : "I want this"}</button>
+      </div>
+      </div>
       </div>
 
       <section className="stack">

@@ -135,8 +135,10 @@ export default function TradeDetail() {
         </div>
       )}
 
-      <section className="stack"><h2>You get · {money(sum(getItems))}</h2><ItemList list={getItems} /></section>
-      <section className="stack"><h2>You give · {money(sum(giveItems))}</h2><ItemList list={giveItems} /></section>
+      <div className="split">
+        <section className="stack"><h2>You get · {money(sum(getItems))}</h2><ItemList list={getItems} /></section>
+        <section className="stack"><h2>You give · {money(sum(giveItems))}</h2><ItemList list={giveItems} /></section>
+      </div>
 
       <ErrorBox message={error} />
 

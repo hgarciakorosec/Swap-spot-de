@@ -65,8 +65,8 @@ export default function Trades() {
     <>
       <h1>Trades</h1>
       {rows.length === 0 && <div className="empty">No trades yet. Your matches are on the home screen.<Link to="/" className="btn small">See matches</Link></div>}
-      {open.length > 0 && <section className="stack"><h2>Open</h2>{open.map((t) => <Item key={t.id} t={t} />)}</section>}
-      {past.length > 0 && <section className="stack"><h2>Past</h2>{past.map((t) => <Item key={t.id} t={t} />)}</section>}
+      {open.length > 0 && <section className="stack"><h2>Open</h2><div className="list-grid">{open.map((t) => <Item key={t.id} t={t} />)}</div></section>}
+      {past.length > 0 && <section className="stack"><h2>Past</h2><div className="list-grid">{past.map((t) => <Item key={t.id} t={t} />)}</div></section>}
     </>
   );
 }

@@ -202,12 +202,14 @@ export default function NewTrade() {
 
       {!ready && <Link to="/profile" className="notice">Confirm your age on your profile before sending a trade.</Link>}
 
+      <div className="split">
       <Side title="You get" whose="Your" items={theirTagged} sel={get} onToggle={(id) => toggle(get, id, setGet)}
         prefs={myPrefs} lk={lk} prices={prices} initial={initialFor(theirTagged)}
         empty={`${other.display_name} hasn't listed any cards yet.`} />
       <Side title="You give" whose="Their" items={myTagged} sel={give} onToggle={(id) => toggle(give, id, setGive)}
         prefs={theirPrefs} lk={lk} prices={prices} initial={initialFor(myTagged)}
         empty="Your haves list is empty. Add cards from search first." />
+      </div>
 
       <div className="card stack">
         <div className="between small muted"><span>You give <b style={{ color: "var(--ink)" }}>{money(giveV)}</b></span><span>You get <b style={{ color: "var(--ink)" }}>{money(getV)}</b></span></div>

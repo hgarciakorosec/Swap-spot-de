@@ -53,15 +53,15 @@ export function Layout() {
         <Link to="/search" className="btn small ghost">Find cards</Link>
       </header>
       <nav className="nav" aria-label="Main">
-        <NavLink to="/" end><Icon name="home" />Home</NavLink>
-        <NavLink to="/binder"><Icon name="binder" />Binder</NavLink>
-        <NavLink to="/trades"><Icon name="trades" />Trades</NavLink>
+        <NavLink to="/" end><Icon name="home" /><span>Home</span></NavLink>
+        <NavLink to="/binder"><Icon name="binder" /><span>Binder</span></NavLink>
+        <NavLink to="/trades"><Icon name="trades" /><span>Trades</span></NavLink>
         <NavLink to="/friends" aria-label={requests ? `Friends, ${requests} new requests` : "Friends"}>
-          <Icon name="friends" />Friends{requests > 0 && <span className="nav-badge" aria-hidden="true">{requests}</span>}
+          <Icon name="friends" /><span>Friends</span>{requests > 0 && <span className="nav-badge" aria-hidden="true">{requests}</span>}
         </NavLink>
-        <NavLink to="/profile"><Icon name="profile" />Profile</NavLink>
+        <NavLink to="/profile"><Icon name="profile" /><span>Profile</span></NavLink>
       </nav>
-      <main className="main"><Outlet /></main>
+      <main className="main"><div className="page"><Outlet /></div></main>
     </div>
   );
 }

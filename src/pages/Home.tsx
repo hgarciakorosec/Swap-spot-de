@@ -70,7 +70,7 @@ export default function Home() {
             No matches yet. Add a few cards you have and cards you want.
             <Link to="/search" className="btn small">Find cards</Link>
           </div>
-        ) : matches.map((m) => {
+        ) : <div className="list-grid">{matches.map((m) => {
           const fair = isTwoWay(m);
           return (
             <Link key={m.user_id} to={`/trade/new/${m.user_id}`} className="card row" style={{ color: "var(--ink)" }}>
@@ -83,7 +83,7 @@ export default function Home() {
               <span className={`pill ${fair ? "green" : "amber"}`}>{fair ? "Two-way" : "One-way"}</span>
             </Link>
           );
-        })}
+        })}</div>}
       </section>}
 
       <section className="stack">

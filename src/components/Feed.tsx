@@ -89,7 +89,7 @@ export function Feed({ kind, me }: { kind: "haves" | "wants"; me: string }) {
             : filter === "friends" ? "Your friends haven't listed anything recently."
             : kind === "haves" ? "Nothing new fits your wants or preferences yet." : "Nobody is looking for cards you have yet."}
         </div>
-      ) : shown.map(({ r, tag }) => {
+      ) : <div className="list-grid">{shown.map(({ r, tag }) => {
         const card = r.card!;
         const name = r.owner?.display_name ?? "Trader";
         const to = kind === "haves" ? `/trade/new/${r.user_id}?get=${r.id}`
@@ -120,7 +120,7 @@ export function Feed({ kind, me }: { kind: "haves" | "wants"; me: string }) {
             </Link>
           </div>
         );
-      })}
+      })}</div>}
     </div>
   );
 }

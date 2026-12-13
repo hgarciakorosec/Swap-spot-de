@@ -80,12 +80,12 @@ export default function Friends() {
           {incoming.length > 0 && (
             <section className="stack">
               <h2>Friend requests · {incoming.length}</h2>
-              {incoming.map((f) => (
+              <div className="list-grid">{incoming.map((f) => (
                 <Person key={f.id} f={f}>
                   <button className="btn small" onClick={() => act("respond_friend_request", { p_id: f.id, p_accept: true })}>Accept</button>
                   <button className="btn small ghost" onClick={() => act("respond_friend_request", { p_id: f.id, p_accept: false })}>Decline</button>
                 </Person>
-              ))}
+              ))}</div>
             </section>
           )}
 
@@ -93,24 +93,24 @@ export default function Friends() {
             <h2>Your friends{friends.length ? ` · ${friends.length}` : ""}</h2>
             {friends.length === 0 ? (
               <div className="empty">No friends yet. Add someone by username, or tap "Add as a friend" after a trade.</div>
-            ) : friends.map((f) => (
+            ) : <div className="list-grid">{friends.map((f) => (
               <Person key={f.id} f={f}>
                 <Link className="btn small ghost" to={`/u/${other(f).id}`}>Binder</Link>
                 <Link className="btn small" to={`/trade/new/${other(f).id}`}>Trade</Link>
                 <button className="linkbtn small" style={{ color: "var(--red)" }} onClick={() => act("remove_friendship", { p_id: f.id })}>Remove</button>
               </Person>
-            ))}
+            ))}</div>}
           </section>
 
           {sent.length > 0 && (
             <section className="stack">
               <h2>Waiting for them</h2>
-              {sent.map((f) => (
+              <div className="list-grid">{sent.map((f) => (
                 <Person key={f.id} f={f}>
                   <span className="pill amber">Sent</span>
                   <button className="linkbtn small" onClick={() => act("remove_friendship", { p_id: f.id })}>Cancel</button>
                 </Person>
-              ))}
+              ))}</div>
             </section>
           )}
         </>

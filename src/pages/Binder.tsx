@@ -55,7 +55,7 @@ export default function Binder() {
           <Link to="/search" className="btn small">Find cards</Link>
         </div>
       ) : (
-        <div className="stack">
+        <div className="list-grid">
           {rows.map((r) => r.card && (
             <div key={r.id} className="card row" style={{ padding: 10 }}>
               <Link to={`/card/${r.card.id}`}><Thumb card={r.card} /></Link>

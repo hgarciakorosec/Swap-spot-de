@@ -4,6 +4,7 @@ import { supabase } from "../lib/supabase";
 import { CONDITION_NAMES, estValue, money, type Card, type Condition } from "../lib/types";
 import { loadPrefs, loadSets, prefHit, type CardSet, type Pref } from "../lib/prefs";
 import { Avatar, Loading, Thumb } from "./ui";
+import { friendIds } from "../lib/friends";
 
 type Row = {
   id: string; user_id: string; created_at: string;
@@ -28,7 +29,8 @@ export function Feed({ kind, me }: { kind: "haves" | "wants"; me: string }) {
   const [myWants, setMyWants] = useState<Set<string>>(new Set());
   const [myPrefs, setMyPrefs] = useState<Pref[]>([]);
   const [setsById, setSetsById] = useState<Map<string, CardSet>>(new Map());
-  const [onlyForMe, setOnlyForMe] = useState(false);
+  const [filter, setFilter] = useState<"all" | "me" | "friends">("all");
+  const [friends, setFriends] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     setRows(null);
@@ -41,6 +43,7 @@ export function Feed({ kind, me }: { kind: "haves" | "wants"; me: string }) {
         supabase.from("wants").select("card_id").eq("user_id", me),
         loadPrefs(me), loadSets(),
       ]);
+      setFriends(await friendIds(me));
       const list = ((data ?? []) as unknown as Row[]).filter((r) => r.card);
       const ids = [...new Set(list.map((r) => r.card!.id))];
       const { data: p } = ids.length ? await supabase.from("card_market").select("card_id, market").in("card_id", ids) : { data: [] };
@@ -65,14 +68,16 @@ export function Feed({ kind, me }: { kind: "haves" | "wants"; me: string }) {
   }), [rows, kind, myWants, myHaves, myPrefs, setsById]);
 
   if (!rows) return <Loading />;
-  const shown = onlyForMe ? tagged.filter((t) => t.forMe) : tagged;
+  const shown = filter === "me" ? tagged.filter((t) => t.forMe) : filter === "friends" ? tagged.filter((t) => friends.has(t.r.user_id)) : tagged;
+  const friendCount = tagged.filter((t) => friends.has(t.r.user_id)).length;
   const forMeCount = tagged.filter((t) => t.forMe).length;
 
   return (
     <div className="stack">
       <div className="chips">
-        <button className="chip" aria-pressed={!onlyForMe} onClick={() => setOnlyForMe(false)}>Everyone · {tagged.length}</button>
-        <button className="chip" aria-pressed={onlyForMe} onClick={() => setOnlyForMe(true)}>
+        <button className="chip" aria-pressed={filter === "all"} onClick={() => setFilter("all")}>Everyone · {tagged.length}</button>
+        <button className="chip" aria-pressed={filter === "friends"} onClick={() => setFilter("friends")}>Friends · {friendCount}</button>
+        <button className="chip" aria-pressed={filter === "me"} onClick={() => setFilter("me")}>
           {kind === "haves" ? "Fits my wants & prefs" : "Cards I have"} · {forMeCount}
         </button>
       </div>
@@ -81,6 +86,7 @@ export function Feed({ kind, me }: { kind: "haves" | "wants"; me: string }) {
         <div className="empty">
           {tagged.length === 0
             ? `No one has listed ${kind === "haves" ? "cards to trade" : "wants"} yet. Check back soon.`
+            : filter === "friends" ? "Your friends haven't listed anything recently."
             : kind === "haves" ? "Nothing new fits your wants or preferences yet." : "Nobody is looking for cards you have yet."}
         </div>
       ) : shown.map(({ r, tag }) => {
@@ -94,7 +100,7 @@ export function Feed({ kind, me }: { kind: "haves" | "wants"; me: string }) {
             <Link to={`/u/${r.user_id}`} className="row" style={{ gap: 8, color: "var(--ink)" }}>
               <Avatar name={name} id={r.user_id} size={28} />
               <span className="small grow ellipsis">
-                <b>{name}</b> <span className="muted">{kind === "haves" ? "listed a card" : "is looking for"}{r.owner?.town ? ` · ${r.owner.town}` : ""}</span>
+                <b>{name}</b>{friends.has(r.user_id) && <span className="pill green" style={{ marginLeft: 6, padding: "2px 6px" }}>Friend</span>} <span className="muted">{kind === "haves" ? "listed a card" : "is looking for"}{r.owner?.town ? ` · ${r.owner.town}` : ""}</span>
               </span>
               <span className="tiny muted">{ago(r.created_at)}</span>
             </Link>

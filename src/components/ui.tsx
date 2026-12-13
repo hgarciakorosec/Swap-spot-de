@@ -1,5 +1,7 @@
-import { NavLink, Link, Outlet } from "react-router-dom";
-import type { ReactNode } from "react";
+import { NavLink, Link, Outlet, useLocation } from "react-router-dom";
+import { useEffect, useState, type ReactNode } from "react";
+import { supabase } from "../lib/supabase";
+import { useAuth } from "../lib/auth";
 import { initials, type Card, money } from "../lib/types";
 
 export function SwapIcon({ color = "#FFC83D", size = 20 }: { color?: string; size?: number }) {
@@ -15,7 +17,21 @@ const icons: Record<string, ReactNode> = {
   binder: <><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M9 8h6M9 12h6" /></>,
   trades: <><path d="M7 7h11l-3-3" /><path d="M17 17H6l3 3" /></>,
   profile: <><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></>,
+  friends: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c1-3.5 3.5-5.5 6.5-5.5s5.5 2 6.5 5.5" /><circle cx="17" cy="9" r="2.8" /><path d="M16 14.6c2.6 0 4.6 1.6 5.5 4.4" /></>,
 };
+
+function useIncomingRequests() {
+  const { profile } = useAuth();
+  const [n, setN] = useState(0);
+  const loc = useLocation();
+  useEffect(() => {
+    if (!profile) return;
+    supabase.from("friendships").select("id", { count: "exact", head: true })
+      .eq("addressee_id", profile.id).eq("status", "pending")
+      .then(({ count }) => setN(count ?? 0));
+  }, [profile, loc.pathname]);
+  return n;
+}
 
 export function Icon({ name, size = 22 }: { name: keyof typeof icons; size?: number }) {
   return (
@@ -26,6 +42,7 @@ export function Icon({ name, size = 22 }: { name: keyof typeof icons; size?: num
 }
 
 export function Layout() {
+  const requests = useIncomingRequests();
   return (
     <div className="app">
       <header className="topbar">
@@ -39,6 +56,9 @@ export function Layout() {
         <NavLink to="/" end><Icon name="home" />Home</NavLink>
         <NavLink to="/binder"><Icon name="binder" />Binder</NavLink>
         <NavLink to="/trades"><Icon name="trades" />Trades</NavLink>
+        <NavLink to="/friends" aria-label={requests ? `Friends, ${requests} new requests` : "Friends"}>
+          <Icon name="friends" />Friends{requests > 0 && <span className="nav-badge" aria-hidden="true">{requests}</span>}
+        </NavLink>
         <NavLink to="/profile"><Icon name="profile" />Profile</NavLink>
       </nav>
       <main className="main"><Outlet /></main>

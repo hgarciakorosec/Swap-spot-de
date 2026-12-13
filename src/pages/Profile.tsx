@@ -5,10 +5,12 @@ import { COUNTIES, type County } from "../lib/types";
 import { ErrorBox } from "../components/ui";
 import { Reviews } from "./Trader";
 import { PreferencesEditor } from "../components/Preferences";
+import { cleanUsername, friendlyError, USERNAME_RE } from "../lib/friends";
 
 export default function Profile() {
   const { profile, refreshProfile, session } = useAuth();
   const [name, setName] = useState("");
+  const [username, setUsername] = useState("");
   const [town, setTown] = useState("");
   const [county, setCounty] = useState<County | "">("");
   const [age, setAge] = useState<"" | "adult" | "minor">("");
@@ -23,7 +25,7 @@ export default function Profile() {
 
   useEffect(() => {
     if (!profile) return;
-    setName(profile.display_name); setTown(profile.town ?? ""); setCounty(profile.county ?? "");
+    setName(profile.display_name); setUsername(profile.username); setTown(profile.town ?? ""); setCounty(profile.county ?? "");
     setAge(profile.is_adult ? "adult" : profile.guardian_consent ? "minor" : "");
     setGuardian(profile.guardian_consent);
   }, [profile]);
@@ -31,12 +33,14 @@ export default function Profile() {
   async function save(e: FormEvent) {
     e.preventDefault();
     if (!profile) return;
+    const u = cleanUsername(username);
+    if (!USERNAME_RE.test(u)) { setError("Usernames are 3 to 20 letters, numbers or underscores."); return; }
     setBusy(true); setError(null); setSaved(false);
     const { error } = await supabase.from("profiles").update({
-      display_name: name.trim(), town: town.trim() || null, county: county || null,
+      username: u, display_name: name.trim(), town: town.trim() || null, county: county || null,
       is_adult: age === "adult", guardian_consent: age === "minor" && guardian,
     }).eq("id", profile.id);
-    if (error) setError(error.message); else { await refreshProfile(); setSaved(true); }
+    if (error) setError(friendlyError(error.message)); else { await refreshProfile(); setSaved(true); }
     setBusy(false);
   }
 
@@ -48,6 +52,10 @@ export default function Profile() {
       <form className="card stack" onSubmit={save}>
         <label className="field"><span>Trader name</span>
           <input className="input" value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={40} />
+        </label>
+        <label className="field"><span>Username (friends add you with this)</span>
+          <input className="input" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} required minLength={3} maxLength={21}
+            autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="e.g. misty_cerulean" />
         </label>
         <div className="row" style={{ alignItems: "flex-start" }}>
           <label className="field grow"><span>Town</span>

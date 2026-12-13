@@ -1,12 +1,14 @@
 import { useState, type FormEvent } from "react";
 import { supabase } from "../lib/supabase";
 import { ErrorBox, SwapIcon } from "../components/ui";
+import { cleanUsername, USERNAME_RE } from "../lib/friends";
 
 export default function Login() {
   const [mode, setMode] = useState<"in" | "up">("in");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
+  const [username, setUsername] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
@@ -18,9 +20,13 @@ export default function Login() {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) setError(error.message);
     } else {
+      const u = cleanUsername(username);
+      if (!USERNAME_RE.test(u)) { setError("Usernames are 3 to 20 letters, numbers or underscores."); setBusy(false); return; }
+      const { data: free } = await supabase.rpc("username_available", { p_username: u });
+      if (free === false) { setError(`@${u} is taken. Try another username.`); setBusy(false); return; }
       const { data, error } = await supabase.auth.signUp({
         email, password,
-        options: { data: { display_name: name.trim() }, emailRedirectTo: window.location.origin },
+        options: { data: { display_name: name.trim(), username: u }, emailRedirectTo: window.location.origin },
       });
       if (error) setError(error.message);
       else if (!data.session) setSent(true);
@@ -55,6 +61,13 @@ export default function Login() {
               <label className="field">
                 <span>Trader name (shown to others)</span>
                 <input className="input" value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={40} autoComplete="nickname" />
+              </label>
+            )}
+            {mode === "up" && (
+              <label className="field">
+                <span>Username (friends add you with this)</span>
+                <input className="input" value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} required minLength={3} maxLength={21}
+                  autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="letters, numbers, _" />
               </label>
             )}
             <label className="field">

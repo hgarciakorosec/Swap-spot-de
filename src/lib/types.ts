@@ -16,7 +16,7 @@ export type Card = {
 
 export type Profile = {
   id: string; display_name: string; town: string | null; county: County | null;
-  is_adult: boolean; guardian_consent: boolean;
+  is_adult: boolean; guardian_consent: boolean; username: string;
 };
 
 export type TradeStatus = "proposed" | "accepted" | "declined" | "cancelled" | "completed" | "disputed";

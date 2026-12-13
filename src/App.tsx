@@ -11,6 +11,7 @@ import Trades from "./pages/Trades";
 import TradeDetail from "./pages/TradeDetail";
 import Profile from "./pages/Profile";
 import Trader from "./pages/Trader";
+import Friends from "./pages/Friends";
 
 function Gate() {
   const { session, loading } = useAuth();
@@ -28,6 +29,7 @@ function Gate() {
         <Route path="trades/:id" element={<TradeDetail />} />
         <Route path="profile" element={<Profile />} />
         <Route path="u/:id" element={<Trader />} />
+        <Route path="friends" element={<Friends />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

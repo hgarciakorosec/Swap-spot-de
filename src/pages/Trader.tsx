@@ -4,6 +4,7 @@ import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { Avatar, Loading } from "../components/ui";
 import { PreferencePills } from "../components/Preferences";
+import { FriendButton } from "../components/FriendButton";
 
 type Review = { id: string; rating: number; tags: string[]; comment: string | null; created_at: string; reviewer: { display_name: string } | null };
 type Stats = { avg_rating: number | null; review_count: number; completed_trades: number };
@@ -33,11 +34,11 @@ export function Reviews({ userId }: { userId: string }) {
 export default function Trader() {
   const { id = "" } = useParams();
   const { profile } = useAuth();
-  const [p, setP] = useState<{ display_name: string; town: string | null; county: string | null; created_at: string } | null | undefined>(undefined);
+  const [p, setP] = useState<{ display_name: string; username: string; town: string | null; county: string | null; created_at: string } | null | undefined>(undefined);
   const [stats, setStats] = useState<Stats | null>(null);
 
   useEffect(() => {
-    supabase.from("profiles").select("display_name, town, county, created_at").eq("id", id).maybeSingle().then(({ data }) => setP(data));
+    supabase.from("profiles").select("display_name, username, town, county, created_at").eq("id", id).maybeSingle().then(({ data }) => setP(data));
     supabase.rpc("trader_stats", { p_user: id }).then(({ data }) => setStats((data as Stats[] | null)?.[0] ?? null));
   }, [id]);
 
@@ -50,6 +51,7 @@ export default function Trader() {
         <Avatar name={p.display_name} id={id} size={64} />
         <div className="stack" style={{ gap: 4 }}>
           <h1>{p.display_name}</h1>
+          <span className="small muted">@{p.username}</span>
           <span className="small muted">{[p.town, p.county && `${p.county} County`].filter(Boolean).join(" · ") || "Delaware"} · since {new Date(p.created_at).getFullYear()}</span>
         </div>
       </div>
@@ -59,7 +61,12 @@ export default function Trader() {
         <div className="card grow center"><div className="display" style={{ fontSize: 24, fontWeight: 700 }}>{stats?.review_count ?? 0}</div><span className="tiny muted">Reviews</span></div>
       </div>
       <section className="stack"><h2>Open to trading for</h2><PreferencePills userId={id} empty="No set or era preferences yet." /></section>
-      {profile && profile.id !== id && <Link to={`/trade/new/${id}`} className="btn block">Start a trade</Link>}
+      {profile && profile.id !== id && (
+        <div className="row" style={{ flexWrap: "wrap", alignItems: "flex-start" }}>
+          <Link to={`/trade/new/${id}`} className="btn small">Start a trade</Link>
+          <FriendButton userId={id} name={p.display_name} />
+        </div>
+      )}
       <section className="stack"><h2>Reviews</h2><Reviews userId={id} /></section>
     </>
   );

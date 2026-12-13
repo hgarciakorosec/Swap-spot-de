@@ -45,10 +45,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* Menu sits at the top so nothing pinned to the bottom of the screen can cover it */
 .nav {
   position: sticky; top: 0; z-index: 10; height: 60px; background: var(--card);
-  border-bottom: 1px solid var(--line); display: grid; grid-template-columns: repeat(4, 1fr);
+  border-bottom: 1px solid var(--line); display: grid; grid-template-columns: repeat(5, 1fr);
 }
 .nav a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; font-weight: 500; color: var(--muted); border-bottom: 3px solid transparent; }
 .nav a.active { color: var(--blue); font-weight: 600; border-bottom-color: var(--blue); }
+.nav a { position: relative; }
+.nav-badge { position: absolute; top: 6px; left: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #e5484d; color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; }
 
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px; }
 .hero { background: var(--ink); color: #fff; border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 10px; }

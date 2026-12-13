@@ -5,6 +5,7 @@ import { useAuth } from "../lib/auth";
 import { CONDITION_NAMES, SPOT_KIND, money, type Card, type Condition, type Spot, type TradeStatus } from "../lib/types";
 import { ErrorBox, Loading, Thumb } from "../components/ui";
 import { STATUS, when } from "./Trades";
+import { FriendButton } from "../components/FriendButton";
 
 type Trade = {
   id: string; status: TradeStatus; meetup_at: string | null; proposer_id: string; recipient_id: string;
@@ -184,6 +185,12 @@ export default function TradeDetail() {
         </section>
       )}
       {trade.status === "completed" && reviewed && <p className="small center" style={{ color: "var(--green)" }}>Thanks, your review is posted.</p>}
+      {trade.status === "completed" && (
+        <div className="card stack" style={{ gap: 8 }}>
+          <span className="small muted">Enjoyed trading with {otherName}? Add them so it's easy to trade again.</span>
+          <FriendButton userId={otherId} name={otherName} tradeId={id} />
+        </div>
+      )}
 
       <section className="stack">
         <h2>Messages</h2>

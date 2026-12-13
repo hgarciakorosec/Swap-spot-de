@@ -24,14 +24,32 @@ const num = (v: unknown) => (typeof v === "number" && isFinite(v) ? Math.round(v
 
 type SetRow = { id: string; name: string; series: string; release_date: string | null; logo: string | null; symbol: string | null };
 
-async function fromPokemonTcg(q: string): Promise<{ cards: CardRow[]; prices: PriceRow[]; sets: SetRow[] }> {
+async function fromPokemonTcg(q: string, page: number): Promise<{ cards: CardRow[]; prices: PriceRow[]; sets: SetRow[]; total: number }> {
   const key = Deno.env.get("POKEMONTCG_API_KEY");
-  const safe = q.replace(/["\\]/g, "").trim();
-  const query = /^[a-z0-9]+-[a-z0-9]+$/i.test(safe) ? `id:${safe}` : `name:"${safe}*"`;
-  const url = `https://api.pokemontcg.io/v2/cards?q=${encodeURIComponent(query)}&pageSize=30&orderBy=-set.releaseDate` +
+  const safe = q.replace(/["\\*:()]/g, " ").replace(/\s+/g, " ").trim();
+  let query: string;
+  if (/^[a-z0-9]+-[a-z0-9]+$/i.test(safe)) {
+    query = `id:${safe}`;
+  } else {
+    // "charizard 4/102" or "charizard #4" also filters by card number
+    const numMatch = safe.match(/(?:#\s*)?([a-z]{0,4}\d{1,4}[a-z]?)\s*(?:\/\s*[a-z]{0,4}\d{1,4})?$/i);
+    const name = (numMatch && numMatch.index! > 0 ? safe.slice(0, numMatch.index).trim() : safe);
+    // Words can appear anywhere in the name: finds "Dark Charizard", "Radiant Charizard", "Mega Charizard X ex"
+    const words = name.split(" ").filter(Boolean).map((w) => `name:"*${w}*"`);
+    query = words.join(" ") + (numMatch && numMatch.index! > 0 ? ` number:${numMatch[1]}` : "");
+  }
+  const url = `https://api.pokemontcg.io/v2/cards?q=${encodeURIComponent(query)}&pageSize=60&page=${page}&orderBy=-set.releaseDate` +
     `&select=id,name,number,rarity,set,images,tcgplayer,artist,nationalPokedexNumbers`;
-  const res = await fetch(url, { headers: key ? { "X-Api-Key": key } : {}, signal: AbortSignal.timeout(12000) });
-  if (!res.ok) throw new Error(`pokemontcg.io ${res.status}`);
+  // The free feed sometimes answers 5xx under load; try twice before falling back
+  let res: Response | null = null;
+  for (let i = 0; i < 2; i++) {
+    try {
+      res = await fetch(url, { headers: key ? { "X-Api-Key": key } : {}, signal: AbortSignal.timeout(12000) });
+      if (res.ok) break;
+    } catch (_) { res = null; }
+    await new Promise((r) => setTimeout(r, 800));
+  }
+  if (!res || !res.ok) throw new Error(`pokemontcg.io ${res?.status ?? "timeout"}`);
   const body = await res.json();
   const cards: CardRow[] = [];
   const prices: PriceRow[] = [];
@@ -55,15 +73,16 @@ async function fromPokemonTcg(q: string): Promise<{ cards: CardRow[]; prices: Pr
       prices.push({ card_id: c.id, variant, low: num(v.low), mid: num(v.mid), market: num(v.market), high: num(v.high), source: "pokemontcg.io" });
     }
   }
-  return { cards, prices, sets: [...sets.values()] };
+  return { cards, prices, sets: [...sets.values()], total: Number(body.totalCount ?? cards.length) };
 }
 
-async function fromTcgdex(q: string): Promise<{ cards: CardRow[]; prices: PriceRow[] }> {
-  const res = await fetch(`https://api.tcgdex.net/v2/en/cards?name=${encodeURIComponent(q)}&pagination:itemsPerPage=20`,
+async function fromTcgdex(q: string): Promise<{ cards: CardRow[]; prices: PriceRow[]; total: number }> {
+  const nameOnly = q.replace(/(?:#\s*)?[a-z]{0,4}\d{1,4}[a-z]?\s*(?:\/\s*[a-z]{0,4}\d{1,4})?$/i, "").trim() || q;
+  const res = await fetch(`https://api.tcgdex.net/v2/en/cards?name=${encodeURIComponent(nameOnly)}&pagination:itemsPerPage=60`,
     { signal: AbortSignal.timeout(12000) });
   if (!res.ok) throw new Error(`tcgdex ${res.status}`);
   const list = (await res.json()) as Array<{ id: string }>;
-  const details = await Promise.all(list.slice(0, 20).map(async (b) => {
+  const details = await Promise.all(list.slice(0, 60).map(async (b) => {
     const r = await fetch(`https://api.tcgdex.net/v2/en/cards/${b.id}`, { signal: AbortSignal.timeout(12000) });
     return r.ok ? r.json() : null;
   }));
@@ -84,26 +103,27 @@ async function fromTcgdex(q: string): Promise<{ cards: CardRow[]; prices: PriceR
       prices.push({ card_id: c.id, variant, low: num(v.lowPrice), mid: num(v.midPrice), market: num(v.marketPrice), high: num(v.highPrice), source: "tcgdex.dev" });
     }
   }
-  return { cards, prices };
+  return { cards, prices, total: cards.length };
 }
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
-    const { q } = await req.json().catch(() => ({ q: "" }));
+    const { q, page: rawPage } = await req.json().catch(() => ({ q: "", page: 1 }));
+    const page = Math.min(50, Math.max(1, Number(rawPage) || 1));
     const term = String(q ?? "").trim().slice(0, 60);
     if (term.length < 2) {
       return new Response(JSON.stringify({ error: "Type at least 2 letters" }), { status: 400, headers: { ...cors, "Content-Type": "application/json" } });
     }
 
-    let result: { cards: CardRow[]; prices: PriceRow[]; sets?: SetRow[] };
+    let result: { cards: CardRow[]; prices: PriceRow[]; sets?: SetRow[]; total: number };
     let source = "pokemontcg.io";
     try {
-      result = await fromPokemonTcg(term);
+      result = await fromPokemonTcg(term, page);
     } catch (e) {
       console.warn("pokemontcg.io failed, using tcgdex", String(e));
       source = "tcgdex.dev";
-      result = await fromTcgdex(term);
+      result = page > 1 ? { cards: [], prices: [], total: 0 } : await fromTcgdex(term);
     }
 
     const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
@@ -126,7 +146,7 @@ Deno.serve(async (req) => {
       if (p.market != null && (!cur || (cur.market ?? 0) < p.market)) best.set(p.card_id, p);
     }
     const cards = result.cards.map((c) => ({ ...c, market: best.get(c.id)?.market ?? null }));
-    return new Response(JSON.stringify({ source, cards }), { headers: { ...cors, "Content-Type": "application/json" } });
+    return new Response(JSON.stringify({ source, cards, total: result.total, page, pageSize: 60 }), { headers: { ...cors, "Content-Type": "application/json" } });
   } catch (e) {
     console.error(e);
     return new Response(JSON.stringify({ error: "Card search is unavailable right now" }), { status: 502, headers: { ...cors, "Content-Type": "application/json" } });

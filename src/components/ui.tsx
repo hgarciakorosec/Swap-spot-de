@@ -1,4 +1,4 @@
-import { NavLink, Link, Outlet, useLocation } from "react-router-dom";
+import { NavLink, Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useState, type ReactNode } from "react";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
@@ -41,15 +41,44 @@ export function Icon({ name, size = 22 }: { name: keyof typeof icons; size?: num
   );
 }
 
+const TOP_LEVEL = ["/", "/binder", "/trades", "/friends", "/profile"];
+
+/** Where Back goes when there is no earlier page in this visit (e.g. opened from a link or the Home Screen). */
+function fallbackFor(path: string): string {
+  if (path.startsWith("/card/")) return "/search";
+  if (path.startsWith("/trades/")) return "/trades";
+  if (path.startsWith("/u/")) return "/friends";
+  return "/";
+}
+
+function BackButton() {
+  const nav = useNavigate();
+  const loc = useLocation();
+  const canGoBack = (window.history.state?.idx ?? 0) > 0;
+  return (
+    <button type="button" className="back-btn" aria-label="Back"
+      onClick={() => (canGoBack ? nav(-1) : nav(fallbackFor(loc.pathname), { replace: true }))}>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
+      <span>Back</span>
+    </button>
+  );
+}
+
 export function Layout() {
   const requests = useIncomingRequests();
+  const loc = useLocation();
+  const isTop = TOP_LEVEL.includes(loc.pathname);
+  // Each new page starts at the top
+  useEffect(() => { window.scrollTo(0, 0); }, [loc.pathname]);
   return (
     <div className="app">
       <header className="topbar">
-        <Link to="/" className="brand" aria-label="Swap Spot DE home">
-          <span className="brand-mark"><SwapIcon /></span>
-          <span className="brand-name">Swap Spot DE</span>
-        </Link>
+        {isTop ? (
+          <Link to="/" className="brand" aria-label="Swap Spot DE home">
+            <span className="brand-mark"><SwapIcon /></span>
+            <span className="brand-name">Swap Spot DE</span>
+          </Link>
+        ) : <BackButton />}
         <Link to="/search" className="btn small ghost">Find cards</Link>
       </header>
       <nav className="nav" aria-label="Main">

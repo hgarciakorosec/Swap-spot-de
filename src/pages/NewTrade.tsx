@@ -176,7 +176,7 @@ export default function NewTrade() {
     const { error: e2 } = await supabase.from("trade_items").insert(items);
     if (e2) { setError(e2.message); setBusy(false); return; }
     if (note.trim()) await supabase.from("trade_messages").insert({ trade_id: trade.id, sender_id: profile.id, body: note.trim() });
-    nav(`/trades/${trade.id}`);
+    nav(`/trades/${trade.id}`, { replace: true });
   }
 
   if (other === undefined) return <Loading />;

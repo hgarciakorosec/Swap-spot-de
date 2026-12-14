@@ -61,6 +61,10 @@ async function fromTcgdex(setId: string | null, ids: string[]) {
     const s = await getJson(`https://api.tcgdex.net/v2/en/sets/${encodeURIComponent(setId)}`);
     list = (s.cards ?? []).map((c: { id: string }) => c.id);
   }
+  const tcgImg = (c: any, px: number) => {
+    const pid = (c.variants_detailed ?? []).map((v: any) => v?.thirdParty?.tcgplayer).find(Boolean);
+    return pid ? `https://tcgplayer-cdn.tcgplayer.com/product/${pid}_in_${px}x${px}.jpg` : null;
+  };
   const cards: CardRow[] = []; const prices: PriceRow[] = [];
   for (let i = 0; i < list.length; i += 10) {
     const batch = await Promise.all(list.slice(i, i + 10).map((id) => getJson(`https://api.tcgdex.net/v2/en/cards/${encodeURIComponent(id)}`).catch(() => null)));
@@ -68,7 +72,9 @@ async function fromTcgdex(setId: string | null, ids: string[]) {
       if (!c) continue;
       cards.push({
         id: c.id, name: c.name, set_id: c.set?.id ?? "", set_name: c.set?.name ?? "", number: String(c.localId ?? ""),
-        rarity: c.rarity ?? null, image_small: c.image ? `${c.image}/low.webp` : null, image_large: c.image ? `${c.image}/high.webp` : null,
+        rarity: c.rarity ?? null,
+        // No photo in the feed? Use TCGplayer's product photo for the same card.
+        image_small: c.image ? `${c.image}/low.webp` : tcgImg(c, 400), image_large: c.image ? `${c.image}/high.webp` : tcgImg(c, 1000),
         artist: c.illustrator ?? null, dex: Array.isArray(c.dexId) ? c.dexId : [],
       });
       for (const [variant, p] of Object.entries(c.pricing?.tcgplayer ?? {})) {

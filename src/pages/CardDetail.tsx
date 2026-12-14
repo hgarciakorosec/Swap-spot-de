@@ -41,7 +41,13 @@ export default function CardDetail() {
 
   const load = useCallback(async () => {
     const { data } = await supabase.from("cards").select("*").eq("id", id).maybeSingle();
-    setCard(data as Card | null);
+    let c = data as Card | null;
+    if (c && !c.artist) {
+      // Some feeds leave the illustrator off; the card catalog details often have it
+      const { data: d } = await supabase.from("card_details").select("artist").eq("id", c.id).maybeSingle();
+      if (d?.artist) c = { ...c, artist: d.artist };
+    }
+    setCard(c);
     const { data: p } = await supabase.from("card_prices").select("variant, low, market, captured_on").eq("card_id", id).order("captured_on", { ascending: false }).limit(12);
     const latest = (p ?? []) as Price[];
     setPrices(latest.filter((x) => x.captured_on === latest[0]?.captured_on));
@@ -127,7 +133,11 @@ export default function CardDetail() {
             <h1>{card.name}</h1>
             <span className="small muted">{card.set_name} · {card.number}</span>
             {card.rarity && <span className="pill blue" style={{ alignSelf: "flex-start" }}>{card.rarity}</span>}
-            {card.artist && <span className="small muted">Illustrated by <b style={{ color: "var(--ink)" }}>{card.artist}</b></span>}
+            {card.artist && (
+              <span className="small muted">Illustrated by{" "}
+                <Link to={`/search?artist=${encodeURIComponent(card.artist)}`} className="bold" aria-label={`See all cards illustrated by ${card.artist}`}>{card.artist}</Link>
+              </span>
+            )}
             {myHaves > 0 && <span className="pill green" style={{ alignSelf: "flex-start" }}>You have {myHaves}</span>}
             {myWants.map((w) => (
               <span key={w.id} className="row" style={{ gap: 6, flexWrap: "wrap" }}>

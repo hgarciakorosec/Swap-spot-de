@@ -24,20 +24,31 @@ const num = (v: unknown) => (typeof v === "number" && isFinite(v) ? Math.round(v
 
 type SetRow = { id: string; name: string; series: string; release_date: string | null; logo: string | null; symbol: string | null };
 
-async function fromPokemonTcg(q: string, page: number): Promise<{ cards: CardRow[]; prices: PriceRow[]; sets: SetRow[]; total: number }> {
-  const key = Deno.env.get("POKEMONTCG_API_KEY");
+// TCG Pocket is a phone game; its cards can't be traded in person.
+const DIGITAL = /^(A\d|B\d|P-A|P-B)/i;
+
+/** When the card feed has no photo, TCGplayer's product photo stands in. */
+function tcgplayerImage(c: any): { small: string; large: string } | null {
+  const pid = (c.variants_detailed ?? []).map((v: any) => v?.thirdParty?.tcgplayer).find(Boolean);
+  return pid ? {
+    small: `https://tcgplayer-cdn.tcgplayer.com/product/${pid}_in_400x400.jpg`,
+    large: `https://tcgplayer-cdn.tcgplayer.com/product/${pid}_in_1000x1000.jpg`,
+  } : null;
+}
+
+function nameQuery(q: string) {
   const safe = q.replace(/["\\*:()]/g, " ").replace(/\s+/g, " ").trim();
-  let query: string;
-  if (/^[a-z0-9]+-[a-z0-9]+$/i.test(safe)) {
-    query = `id:${safe}`;
-  } else {
-    // "charizard 4/102" or "charizard #4" also filters by card number
-    const numMatch = safe.match(/(?:#\s*)?([a-z]{0,4}\d{1,4}[a-z]?)\s*(?:\/\s*[a-z]{0,4}\d{1,4})?$/i);
-    const name = (numMatch && numMatch.index! > 0 ? safe.slice(0, numMatch.index).trim() : safe);
-    // Words can appear anywhere in the name: finds "Dark Charizard", "Radiant Charizard", "Mega Charizard X ex"
-    const words = name.split(" ").filter(Boolean).map((w) => `name:"*${w}*"`);
-    query = words.join(" ") + (numMatch && numMatch.index! > 0 ? ` number:${numMatch[1]}` : "");
-  }
+  if (/^[a-z0-9]+-[a-z0-9]+$/i.test(safe)) return `id:${safe}`;
+  // "charizard 4/102" or "charizard #4" also filters by card number
+  const numMatch = safe.match(/(?:#\s*)?([a-z]{0,4}\d{1,4}[a-z]?)\s*(?:\/\s*[a-z]{0,4}\d{1,4})?$/i);
+  const name = (numMatch && numMatch.index! > 0 ? safe.slice(0, numMatch.index).trim() : safe);
+  // Words can appear anywhere in the name: finds "Dark Charizard", "Radiant Charizard", "Mega Charizard X ex"
+  const words = name.split(" ").filter(Boolean).map((w) => `name:"*${w}*"`);
+  return words.join(" ") + (numMatch && numMatch.index! > 0 ? ` number:${numMatch[1]}` : "");
+}
+
+async function fromPokemonTcg(query: string, page: number): Promise<{ cards: CardRow[]; prices: PriceRow[]; sets: SetRow[]; total: number }> {
+  const key = Deno.env.get("POKEMONTCG_API_KEY");
   const url = `https://api.pokemontcg.io/v2/cards?q=${encodeURIComponent(query)}&pageSize=60&page=${page}&orderBy=-set.releaseDate` +
     `&select=id,name,number,rarity,set,images,tcgplayer,artist,nationalPokedexNumbers`;
   // The free feed sometimes answers 5xx under load; try twice before falling back
@@ -76,24 +87,28 @@ async function fromPokemonTcg(q: string, page: number): Promise<{ cards: CardRow
   return { cards, prices, sets: [...sets.values()], total: Number(body.totalCount ?? cards.length) };
 }
 
-async function fromTcgdex(q: string): Promise<{ cards: CardRow[]; prices: PriceRow[]; total: number }> {
-  const nameOnly = q.replace(/(?:#\s*)?[a-z]{0,4}\d{1,4}[a-z]?\s*(?:\/\s*[a-z]{0,4}\d{1,4})?$/i, "").trim() || q;
-  const res = await fetch(`https://api.tcgdex.net/v2/en/cards?name=${encodeURIComponent(nameOnly)}&pagination:itemsPerPage=60`,
+/** filter is a tcgdex list filter such as "name=pikachu" or "illustrator=eq:Saboteri". */
+async function fromTcgdex(filter: string, page: number): Promise<{ cards: CardRow[]; prices: PriceRow[]; total: number; more: boolean }> {
+  const res = await fetch(`https://api.tcgdex.net/v2/en/cards?${filter}&pagination:page=${page}&pagination:itemsPerPage=60`,
     { signal: AbortSignal.timeout(12000) });
   if (!res.ok) throw new Error(`tcgdex ${res.status}`);
-  const list = (await res.json()) as Array<{ id: string }>;
-  const details = await Promise.all(list.slice(0, 60).map(async (b) => {
-    const r = await fetch(`https://api.tcgdex.net/v2/en/cards/${b.id}`, { signal: AbortSignal.timeout(12000) });
-    return r.ok ? r.json() : null;
+  const list = ((await res.json()) ?? []) as Array<{ id: string }>;
+  const details = await Promise.all(list.filter((b) => !DIGITAL.test(b.id)).map(async (b) => {
+    try {
+      const r = await fetch(`https://api.tcgdex.net/v2/en/cards/${b.id}`, { signal: AbortSignal.timeout(12000) });
+      return r.ok ? r.json() : null;
+    } catch (_) { return null; }
   }));
   const cards: CardRow[] = [];
   const prices: PriceRow[] = [];
   for (const c of details) {
     if (!c) continue;
+    const alt = c.image ? null : tcgplayerImage(c);
     cards.push({
       id: c.id, name: c.name, set_id: c.set?.id ?? "", set_name: c.set?.name ?? "",
       number: String(c.localId ?? ""), rarity: c.rarity ?? null,
-      image_small: c.image ? `${c.image}/low.webp` : null, image_large: c.image ? `${c.image}/high.webp` : null,
+      image_small: c.image ? `${c.image}/low.webp` : alt?.small ?? null,
+      image_large: c.image ? `${c.image}/high.webp` : alt?.large ?? null,
       artist: c.illustrator ?? null, dex: Array.isArray(c.dexId) ? c.dexId : [],
     });
     const tp = c.pricing?.tcgplayer ?? {};
@@ -103,30 +118,56 @@ async function fromTcgdex(q: string): Promise<{ cards: CardRow[]; prices: PriceR
       prices.push({ card_id: c.id, variant, low: num(v.lowPrice), mid: num(v.midPrice), market: num(v.marketPrice), high: num(v.highPrice), source: "tcgdex.dev" });
     }
   }
-  return { cards, prices, total: cards.length };
+  const more = list.length === 60;
+  return { cards, prices, total: (page - 1) * 60 + cards.length + (more ? 1 : 0), more };
+}
+
+/** Is the search term an illustrator's name (or one word of it, like "Arita")? */
+async function findIllustrator(admin: ReturnType<typeof createClient>, term: string): Promise<string | null> {
+  const t = term.toLowerCase().replace(/\s+/g, " ").trim();
+  if (t.length < 3 || /\d{1,4}\s*(\/|$)/.test(t) && !/^\d+ban/.test(t)) return null;
+  // Pokémon names win: "pikachu" is a card search, not the "2017 Pikachu Project" illustrator
+  const { data: mon } = await admin.from("pokemon_species").select("name").ilike("name", `${t.replace(/[%_]/g, "")}%`).limit(1);
+  if (mon?.length) return null;
+  const { data } = await admin.from("illustrators").select("name, card_count")
+    .ilike("name", `%${t.replace(/[%_]/g, "")}%`).order("card_count", { ascending: false }).limit(10);
+  for (const r of (data ?? []) as Array<{ name: string }>) {
+    const n = r.name.toLowerCase();
+    const words = n.split(/[\s.]+/).filter(Boolean);
+    if (n === t || words.includes(t) || (t.includes(" ") && n.includes(t)) || (t.length >= 5 && words.some((w) => w.startsWith(t)))) return r.name;
+  }
+  return null;
 }
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
-    const { q, page: rawPage } = await req.json().catch(() => ({ q: "", page: 1 }));
-    const page = Math.min(50, Math.max(1, Number(rawPage) || 1));
-    const term = String(q ?? "").trim().slice(0, 60);
-    if (term.length < 2) {
+    const body = await req.json().catch(() => ({}));
+    const page = Math.min(50, Math.max(1, Number(body.page) || 1));
+    const term = String(body.q ?? "").trim().slice(0, 60);
+    const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    // An exact illustrator from a tapped "Illustrated by" link, else spot one in the search words
+    let illustrator: string | null = typeof body.artist === "string" && body.artist.trim() ? body.artist.trim().slice(0, 80) : null;
+    if (!illustrator && term.length < 2) {
       return new Response(JSON.stringify({ error: "Type at least 2 letters" }), { status: 400, headers: { ...cors, "Content-Type": "application/json" } });
     }
+    if (!illustrator && body.mode !== "name") illustrator = await findIllustrator(admin, term);
 
     let result: { cards: CardRow[]; prices: PriceRow[]; sets?: SetRow[]; total: number };
     let source = "pokemontcg.io";
+    const safeArtist = illustrator?.replace(/["\\]/g, "");
     try {
-      result = await fromPokemonTcg(term, page);
+      result = await fromPokemonTcg(illustrator ? `artist:"${safeArtist}"` : nameQuery(term), page);
     } catch (e) {
       console.warn("pokemontcg.io failed, using tcgdex", String(e));
       source = "tcgdex.dev";
-      result = page > 1 ? { cards: [], prices: [], total: 0 } : await fromTcgdex(term);
+      const nameOnly = term.replace(/(?:#\s*)?[a-z]{0,4}\d{1,4}[a-z]?\s*(?:\/\s*[a-z]{0,4}\d{1,4})?$/i, "").trim() || term;
+      result = await fromTcgdex(illustrator ? `illustrator=eq:${encodeURIComponent(illustrator)}` : `name=${encodeURIComponent(nameOnly)}`, page);
     }
+    // Keep TCG Pocket (digital-only) cards out of a physical trading app
+    result.cards = result.cards.filter((c) => !DIGITAL.test(c.id));
+    result.prices = result.prices.filter((p) => !DIGITAL.test(p.card_id));
 
-    const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
     if (result.sets?.length) {
       const { error } = await admin.from("card_sets").upsert(result.sets.map((s) => ({ ...s, updated_at: new Date().toISOString() })));
       if (error) console.warn("set upsert failed", error.message);
@@ -146,7 +187,7 @@ Deno.serve(async (req) => {
       if (p.market != null && (!cur || (cur.market ?? 0) < p.market)) best.set(p.card_id, p);
     }
     const cards = result.cards.map((c) => ({ ...c, market: best.get(c.id)?.market ?? null }));
-    return new Response(JSON.stringify({ source, cards, total: result.total, page, pageSize: 60 }), { headers: { ...cors, "Content-Type": "application/json" } });
+    return new Response(JSON.stringify({ source, cards, total: result.total, page, pageSize: 60, illustrator }), { headers: { ...cors, "Content-Type": "application/json" } });
   } catch (e) {
     console.error(e);
     return new Response(JSON.stringify({ error: "Card search is unavailable right now" }), { status: 502, headers: { ...cors, "Content-Type": "application/json" } });

@@ -1,15 +1,20 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import type { Card } from "../lib/types";
 import { CardTile, ErrorBox } from "../components/ui";
 
 type Result = Card & { market: number | null };
-type Answer = { cards: Result[]; total: number; page: number; pageSize: number; source: string };
+type Answer = { cards: Result[]; total: number; page: number; pageSize: number; source: string; illustrator?: string | null };
+/** artist: show one illustrator's cards. mode "name": the words are a card name even if they match an illustrator. */
+type Opts = { artist?: string; mode?: "name" };
 
 export default function Search() {
   const [params, setParams] = useSearchParams();
-  const [q, setQ] = useState(params.get("q") ?? "");
+  const [q, setQ] = useState(params.get("q") ?? params.get("artist") ?? "");
+  const [opts, setOpts] = useState<Opts>({});
+  const lastKey = useRef("");
+  const [illustrator, setIllustrator] = useState<string | null>(null);
   const [term, setTerm] = useState("");
   const [results, setResults] = useState<Result[] | null>(null);
   const [total, setTotal] = useState(0);
@@ -20,20 +25,23 @@ export default function Search() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function fetchPage(t: string, p: number): Promise<Answer | null> {
-    const { data, error } = await supabase.functions.invoke("card-search", { body: { q: t, page: p } });
+  async function fetchPage(t: string, p: number, o: Opts = opts): Promise<Answer | null> {
+    const { data, error } = await supabase.functions.invoke("card-search", { body: { q: t, page: p, ...o } });
     if (error) { setError("Card search isn't working right now. Try again in a minute."); return null; }
     return data as Answer;
   }
 
-  async function run(e?: FormEvent) {
+  async function run(e?: FormEvent, o: Opts = {}, text = q) {
     e?.preventDefault();
-    const t = q.trim();
+    const t = text.trim();
     if (t.length < 2) return;
-    setBusy(true); setError(null); setParams({ q: t }, { replace: true }); setSetFilter("");
-    const a = await fetchPage(t, 1);
+    setBusy(true); setError(null); setSetFilter(""); setOpts(o);
+    const next: Record<string, string> = o.artist ? { artist: o.artist } : o.mode ? { q: t, mode: o.mode } : { q: t };
+    lastKey.current = new URLSearchParams(next).toString();
+    setParams(next, { replace: true });
+    const a = await fetchPage(t, 1, o);
     if (a) {
-      setTerm(t); setResults(a.cards); setPage(1);
+      setTerm(t); setResults(a.cards); setPage(1); setIllustrator(a.illustrator ?? null);
       setTotal(Math.max(a.total ?? 0, a.cards.length));
       setHasMore(a.cards.length >= (a.pageSize ?? 60) || (a.total ?? 0) > a.cards.length);
     }
@@ -56,8 +64,14 @@ export default function Search() {
     setBusy(false);
   }
 
-  // Run a search from a shared link (?q=...)
-  useEffect(() => { if (params.get("q")) run(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Run a search from a link: ?q=... or ?artist=... (tapped "Illustrated by")
+  useEffect(() => {
+    if (params.toString() === lastKey.current) return; // our own search already ran
+    const artist = params.get("artist");
+    if (artist) setQ(artist); else if (params.get("q")) setQ(params.get("q")!);
+    if (artist) run(undefined, { artist }, artist);
+    else if (params.get("q")) run(undefined, params.get("mode") === "name" ? { mode: "name" } : {});
+  }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sets = useMemo(() => {
     const m = new Map<string, number>();
@@ -77,17 +91,29 @@ export default function Search() {
   return (
     <>
       <h1>Find cards</h1>
-      <form onSubmit={run} className="row" role="search">
+      <form onSubmit={(e) => run(e)} className="row" role="search">
         <label className="grow">
-          <span className="sr-only">Card name</span>
-          <input className="input" type="search" placeholder="e.g. Charizard, Dark Charizard, Pikachu 25" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+          <span className="sr-only">Pokémon, card name or illustrator</span>
+          <input className="input" type="search" placeholder="Pokémon, card or illustrator" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
         </label>
         <button className="btn" disabled={busy || q.trim().length < 2}>{busy && !loaded ? "…" : "Search"}</button>
       </form>
-      <p className="tiny muted">Finds the name anywhere, so "charizard" includes Dark, Radiant and Mega Charizard. Add the card number to narrow it, like "charizard 4/102".</p>
+      <p className="tiny muted">Type a Pokémon or card name ("charizard" also finds Dark, Radiant and Mega Charizard), add a number to narrow it ("charizard 4/102"), or type an illustrator ("Arita") to see the cards they drew.</p>
       <ErrorBox message={error} />
 
       {results && results.length === 0 && <div className="empty">No cards found for "{term}". Check the spelling or try fewer words.</div>}
+
+      {results && illustrator && (
+        <div className="card stack" style={{ gap: 4 }}>
+          <span className="tiny muted">Cards illustrated by</span>
+          <span className="bold" style={{ fontSize: 20 }}>{illustrator}</span>
+          {!opts.artist && (
+            <button type="button" className="linkbtn small" style={{ alignSelf: "flex-start", padding: "8px 0" }} onClick={() => run(undefined, { mode: "name" }, term)}>
+              Looking for a card named "{term}"? Search card names
+            </button>
+          )}
+        </div>
+      )}
 
       {results && results.length > 0 && (
         <>

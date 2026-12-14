@@ -124,7 +124,7 @@ export default function TradeDetail() {
           <span className="display" style={{ fontSize: 22, fontWeight: 600 }}>{trade.spot.name}</span>
           <span className="sub">{when(trade.meetup_at)} · {SPOT_KIND[trade.spot.kind]}</span>
           <span className="sub">{trade.spot.address}</span>
-          <a className="btn small" style={{ background: "#fff", color: "var(--ink)", alignSelf: "flex-start" }}
+          <a className="btn small light" style={{ alignSelf: "flex-start" }}
             href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(trade.spot.name + " " + trade.spot.address)}`} target="_blank" rel="noreferrer">Directions</a>
         </div>
       ) : (

@@ -1,23 +1,32 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap");
 
 :root {
-  --ink: #15172a;
-  --muted: #4a4f63;
-  --line: #e3e5ee;
-  --field: #dde0ea;
-  --bg: #f4f5f9;
-  --card: #ffffff;
-  --blue: #2453e6;
-  --blue-dark: #1a3fb8;
-  --gold: #ffc83d;
-  --green: #1b6b43;
-  --green-bg: #e3f4ea;
-  --amber-bg: #fff3d6;
-  --amber: #5c3e00;
-  --red: #b42318;
-  --red-bg: #fde8e7;
-  --radius: 14px;
-  color-scheme: light;
+  /* Liquid Glass: light text on frosted panels over a deep navy backdrop */
+  --ink: #ffffff;
+  --muted: rgba(255, 255, 255, 0.74);
+  --line: rgba(255, 255, 255, 0.16);
+  --field: rgba(255, 255, 255, 0.24);
+  --bg: #0a0e1c;
+  --card: rgba(255, 255, 255, 0.08);
+  --blue: #2f6bff;
+  --blue-dark: #2457d9;
+  --link: #8fb3ff;
+  --gold: #ffd76a;
+  --green: #7ff0c0;
+  --green-bg: rgba(46, 211, 154, 0.18);
+  --amber-bg: rgba(255, 199, 61, 0.16);
+  --amber: #ffe3a1;
+  --red: #ffb4ae;
+  --red-bg: rgba(255, 90, 80, 0.16);
+  --radius: 18px;
+  --glass: rgba(255, 255, 255, 0.08);
+  --glass-hi: rgba(255, 255, 255, 0.2);
+  --glass-edge: rgba(255, 255, 255, 0.18);
+  --glass-shine: inset 0 1px 0 rgba(255, 255, 255, 0.34), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+  --glass-shadow: 0 10px 30px rgba(0, 0, 0, 0.32);
+  --blur: blur(22px) saturate(180%);
+  --font: -apple-system, "SF Pro Text", Inter, system-ui, sans-serif;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -249,3 +258,132 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .tour-dots button { width: 8px; height: 8px; border-radius: 4px; border: 0; padding: 0; background: var(--field); cursor: pointer; transition: width .2s; }
 .tour-dots button.on { width: 22px; background: var(--blue); }
 @media (max-height: 560px) and (orientation: landscape) { .tour-art { width: 56px; height: 56px; border-radius: 16px; } .tour-art svg { width: 30px; height: 30px; } .tour { gap: 10px; } }
+
+
+/* ================= Liquid Glass =================
+   Frosted, see-through panels with a bright top edge, floating over soft colour
+   glows. Everything above is the layout; this section sets the look. */
+body { font-family: var(--font); background: var(--bg); }
+body::before {
+  content: ""; position: fixed; inset: -10%; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(38% 30% at 8% 6%, rgba(255, 122, 61, 0.42), transparent 70%),
+    radial-gradient(40% 32% at 96% 38%, rgba(47, 123, 255, 0.42), transparent 70%),
+    radial-gradient(36% 30% at 14% 92%, rgba(46, 211, 154, 0.28), transparent 70%);
+  filter: blur(20px);
+}
+.app { background: transparent; }
+a { color: var(--link); }
+a:hover { color: #b9ceff; }
+h1, h2, h3, .display, .brand-name { font-family: var(--font); letter-spacing: -0.02em; }
+h1 { font-weight: 800; }
+h2 { font-weight: 700; }
+
+/* The glass material */
+.card, .nav, .seg, .select-item, .bulk-bar, .tour, .help-btn, .back-btn, .chip, .empty,
+.input, .select, .textarea, .notice, .error, .event-flyer, .btn.ghost, .btn.danger {
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-shine), var(--glass-shadow);
+}
+.card { border-radius: 24px; }
+.empty { border-style: solid; border-radius: 22px; box-shadow: var(--glass-shine); }
+.notice { background: var(--amber-bg); color: var(--amber); }
+.error { background: var(--red-bg); color: var(--red); }
+
+/* Top bar and brand */
+.brand { color: #fff; }
+.brand-mark { background: var(--glass-hi); border: 1px solid rgba(255,255,255,.3); box-shadow: var(--glass-shine); border-radius: 12px; }
+.brand-name { font-weight: 800; }
+.help-btn { color: #fff; border-color: var(--glass-edge); }
+.help-btn:hover, .back-btn:hover { background: var(--glass-hi); }
+.back-btn { color: #fff; border-radius: 22px; }
+
+/* Menu: a floating glass capsule; the current tab gets a brighter pill */
+.nav { margin: 0 12px; top: 8px; height: 64px; border-radius: 32px; padding: 6px; gap: 2px; }
+.nav a { border-bottom: 0; border-radius: 26px; color: rgba(255,255,255,.78); border: 1px solid transparent; }
+.nav a.active { color: #fff; background: var(--glass-hi); border-color: rgba(255,255,255,.3); box-shadow: inset 0 1px 0 rgba(255,255,255,.5); }
+.nav-badge { background: #ff5a50; }
+
+/* Hero panels */
+.hero { background: var(--glass-hi); border: 1px solid rgba(255,255,255,.26); box-shadow: var(--glass-shine), var(--glass-shadow);
+  -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); border-radius: 28px; }
+.hero .sub { color: rgba(255,255,255,.8); }
+
+/* Buttons */
+.btn { border-radius: 24px; border: 1px solid rgba(255,255,255,.4); box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 8px 22px rgba(47,107,255,.4); }
+.btn:hover { background: var(--blue-dark); }
+.btn.ghost, .btn.danger { color: #fff; }
+.btn.ghost:hover { background: var(--glass-hi); }
+.btn.danger { color: var(--red); }
+.btn.green { background: #138a57; box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 8px 22px rgba(19,138,87,.4); }
+.btn.light { background: #fff; color: #0a0e1c; border-color: #fff; box-shadow: 0 8px 22px rgba(0,0,0,.3); }
+.btn.light:hover { background: #e8edff; color: #0a0e1c; }
+.linkbtn, .linkish { color: var(--link); }
+
+/* Form fields */
+.input, .select, .textarea { color: #fff; border-radius: 16px; box-shadow: inset 0 1px 2px rgba(0,0,0,.25); }
+.input::placeholder, .textarea::placeholder { color: rgba(255,255,255,.55); }
+.input:focus, .select:focus, .textarea:focus { outline-color: var(--link); }
+.select option { color: #0a0e1c; }
+.field > span { color: var(--muted); }
+
+/* Segmented controls and chips */
+.seg { border-radius: 22px; padding: 4px; }
+.seg button { border-radius: 18px; color: rgba(255,255,255,.8); border: 1px solid transparent; }
+.seg button[aria-pressed="true"], .seg button[aria-selected="true"] { background: var(--glass-hi); color: #fff; border-color: rgba(255,255,255,.3); box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 4px 12px rgba(0,0,0,.25); }
+.chip { color: #fff; box-shadow: var(--glass-shine); }
+.chip[aria-pressed="true"] { background: #fff; color: #0a0e1c; border-color: #fff; }
+
+/* Pills */
+.pill { border: 1px solid rgba(255,255,255,.14); }
+.pill.green { background: var(--green-bg); color: var(--green); }
+.pill.amber { background: var(--amber-bg); color: var(--amber); }
+.pill.blue { background: rgba(47,107,255,.24); color: #c7d7ff; }
+.pill.gray { background: rgba(255,255,255,.12); color: rgba(255,255,255,.86); }
+.pill.red { background: var(--red-bg); color: var(--red); }
+.pill.gold { background: var(--gold); color: #0a0e1c; }
+.pill.holo { background: linear-gradient(100deg, rgba(143,179,255,.35), rgba(214,160,255,.35) 45%, rgba(127,240,192,.3)); color: #fff; }
+.pill.rev { background: repeating-linear-gradient(135deg, rgba(143,179,255,.28) 0 6px, rgba(214,160,255,.22) 6px 12px); color: #fff; }
+.pill.stamp { background: rgba(255,120,190,.2); color: #ffc2e2; }
+
+/* Cards, thumbnails and lists */
+.avatar { color: #0a0e1c; }
+.thumb, .card-tile img { background: rgba(255,255,255,.1); }
+.card-tile { color: #fff; }
+.select-item { border-radius: 20px; }
+.select-item[aria-pressed="true"] { border: 2px solid var(--link); background: var(--glass-hi); }
+.check { border-color: rgba(255,255,255,.5); }
+.meter { background: rgba(0,0,0,.3); box-shadow: inset 0 1px 3px rgba(0,0,0,.45); }
+.meter .zone { background: rgba(127,240,192,.35); }
+.msg { background: var(--glass-hi); color: #fff; border-radius: 18px; }
+.msg.mine { background: var(--blue); }
+.bulk-bar { border-radius: 26px; }
+.bulk-img { background: rgba(255,255,255,.08); }
+.bulk-owned { background: rgba(10,14,28,.8); color: #fff; }
+
+/* Events and tour */
+.event-date { background: var(--glass-hi); border: 1px solid rgba(255,255,255,.3); box-shadow: var(--glass-shine); }
+.event-date span { color: var(--gold); }
+.tour-backdrop { background: rgba(5,7,16,.55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.tour { border-radius: 32px; }
+.tour-art { background: var(--glass-hi); border: 1px solid rgba(255,255,255,.3); box-shadow: var(--glass-shine); color: var(--gold); }
+.tour-body { color: rgba(255,255,255,.9); }
+.tour-dots button { background: rgba(255,255,255,.3); }
+.tour-dots button.on { background: #fff; }
+
+@media (min-width: 720px) {
+  .nav { margin: 12px 0 12px 12px; top: 12px; height: calc(100dvh - 24px); border-radius: 28px; padding: 10px 6px; gap: 6px; }
+  .nav a { border-left: 0; }
+  .nav a.active { background: var(--glass-hi); }
+}
+@media (min-width: 1100px) {
+  .nav { padding: 12px; }
+  .nav a { border-radius: 16px; }
+  .nav a.active { background: var(--glass-hi); }
+}
+/* Fewer layers of blur where devices ask for less motion or transparency */
+@media (prefers-reduced-transparency: reduce) {
+  .card, .nav, .seg, .select-item, .bulk-bar, .tour, .hero { background: #1a2036; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}

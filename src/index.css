@@ -387,3 +387,28 @@ h2 { font-weight: 700; }
 @media (prefers-reduced-transparency: reduce) {
   .card, .nav, .seg, .select-item, .bulk-bar, .tour, .hero { background: #1a2036; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
+
+/* Trade builder rows: picture opens details, the rest adds or removes the card */
+.trade-row { padding: 6px; gap: 4px; align-items: stretch; }
+.trade-row[data-on="true"] { border: 2px solid var(--link); background: var(--glass-hi); padding: 5px; }
+.trade-row[data-on="true"] .check { background: var(--blue); border-color: var(--blue); }
+.row-thumb { position: relative; flex-shrink: 0; padding: 4px; border: 0; background: none; border-radius: 12px; cursor: zoom-in; align-self: center; }
+.row-thumb:focus-visible, .row-main:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+.zoom-badge { position: absolute; right: -2px; bottom: -2px; width: 22px; height: 22px; border-radius: 11px; display: grid; place-items: center; background: #fff; color: #0a0e1c; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+.row-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; border-radius: 14px; }
+
+/* Card details pop-up */
+.sheet-backdrop { position: fixed; inset: 0; z-index: 110; background: rgba(5,7,16,.6); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); display: flex; align-items: flex-end; justify-content: center; padding: 12px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+.sheet { width: 100%; max-width: 560px; max-height: 100%; overflow-y: auto; outline: none; display: flex; flex-direction: column; gap: 14px; padding: 18px; border-radius: 30px;
+  background: rgba(22,27,46,.86); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shine), 0 20px 60px rgba(0,0,0,.5); animation: tour-in .2s ease-out; }
+.sheet-close { width: 40px; height: 40px; border-radius: 20px; border: 1px solid var(--glass-edge); background: var(--glass); color: #fff; display: grid; place-items: center; cursor: pointer; }
+.sheet-body { display: grid; grid-template-columns: minmax(0, 150px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.sheet-img { padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: 12px; }
+.sheet-img img { display: block; width: 100%; aspect-ratio: 63 / 88; object-fit: cover; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+.sheet-noimg { display: grid; place-items: center; width: 100%; aspect-ratio: 63 / 88; border-radius: 10px; background: rgba(255,255,255,.08); color: var(--muted); font-size: 13px; }
+.sheet-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; margin: 0; font-size: 14px; }
+.sheet-facts dt { color: var(--muted); }
+.sheet-facts dd { margin: 0; }
+@media (max-width: 380px) { .sheet-body { grid-template-columns: minmax(0, 120px) minmax(0, 1fr); gap: 12px; } }
+@media (min-width: 720px) { .sheet-backdrop { align-items: center; } .sheet-body { grid-template-columns: minmax(0, 220px) minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .sheet { animation: none; } }

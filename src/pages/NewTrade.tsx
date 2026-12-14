@@ -5,6 +5,7 @@ import { profileReady, useAuth } from "../lib/auth";
 import { CONDITION_NAMES, estValue, money, type Card, type Condition } from "../lib/types";
 import { emptyLookups, loadLookups, loadPrefs, prefCovers, prefHit, prefLabel, type Pref, type PrefLookups } from "../lib/prefs";
 import { Avatar, ErrorBox, Loading, PrintingBadges, Stars, Thumb } from "../components/ui";
+import { CardSheet } from "../components/CardSheet";
 import { loadPrintingPrices, printingPrice, type Edition, type Finish, type Printing, type Stamp } from "../lib/printing";
 
 type Have = { id: string; user_id: string; condition: Condition; quantity: number; edition: Edition | null; finish: Finish; stamp: Stamp | null; card: Card };
@@ -21,10 +22,13 @@ const sectionLabel = { fontFamily: "Inter", letterSpacing: "0.06em", textTransfo
 
 /** One side of the trade: filter tabs (wants / preferences / all), optional narrowing by a single preference, and the card list. */
 function Side(props: {
-  title: string; whose: string; items: Tagged[]; sel: Set<string>; onToggle: (id: string) => void;
+  title: string; whose: string; owner: string; items: Tagged[]; sel: Set<string>; onToggle: (id: string) => void;
   prefs: Pref[]; lk: PrefLookups; prices: Map<string, Printing[]>; empty: string; initial: Filter;
 }) {
-  const { title, whose, items, sel, onToggle, prefs, lk, prices, empty, initial } = props;
+  const { title, whose, owner, items, sel, onToggle, prefs, lk, prices, empty, initial } = props;
+  const [open, setOpen] = useState<Tagged | null>(null);
+  const tagOf = (h: Tagged) => h.wanted ? { text: `On ${whose.toLowerCase()} want list`, cls: "green" }
+    : h.prefHit ? { text: `Fits ${whose.toLowerCase()} prefs: ${h.prefHit}`, cls: "blue" } : null;
   const [filter, setFilter] = useState<Filter>(initial);
   const [onePref, setOnePref] = useState<string>("");
   useEffect(() => setFilter(initial), [initial]);
@@ -62,22 +66,38 @@ function Side(props: {
           {filter === "prefs" && prefs.length === 0 && <p className="small muted">{whose === "Their" ? "They haven't" : "You haven't"} set any era or set preferences.</p>}
           {shown.length === 0 && filter !== "all" && <p className="small muted">Nothing here. Try another filter.</p>}
           <div className="stack" style={{ gap: 8 }}>
-            {shown.map((h) => (
-              <button key={h.id} type="button" className="select-item" aria-pressed={sel.has(h.id)} onClick={() => onToggle(h.id)}>
-                <span className="check" aria-hidden="true">{sel.has(h.id) && <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><path d="m5 12 5 5 9-10" /></svg>}</span>
-                <Thumb card={h.card} />
-                <span className="grow stack" style={{ gap: 3 }}>
-                  <span className="bold ellipsis">{h.card.name}</span>
-                  <span className="small muted ellipsis">{h.card.set_name} · {CONDITION_NAMES[h.condition]}</span>
-                  <PrintingBadges edition={h.edition} finish={h.finish} stamp={h.stamp} />
-                  {h.wanted ? <span className="pill green" style={{ alignSelf: "flex-start" }}>On {whose.toLowerCase()} want list</span>
-                    : h.prefHit ? <span className="pill blue" style={{ alignSelf: "flex-start" }}>Fits {whose.toLowerCase()} prefs: {h.prefHit}</span> : null}
-                </span>
-                <span className="bold small">{money(estValue(printingPrice(prices.get(h.card.id), h.edition, h.finish), h.condition))}</span>
-              </button>
-            ))}
+            {shown.map((h) => {
+              const tag = tagOf(h);
+              return (
+                <div key={h.id} className="select-item trade-row" data-on={sel.has(h.id)}>
+                  <button type="button" className="row-thumb" onClick={() => setOpen(h)} aria-label={`Details for ${h.card.name}`}>
+                    <Thumb card={h.card} />
+                    <span className="zoom-badge" aria-hidden="true">
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4-4" /></svg>
+                    </span>
+                  </button>
+                  <button type="button" className="row-main" aria-pressed={sel.has(h.id)} onClick={() => onToggle(h.id)}>
+                    <span className="grow stack" style={{ gap: 3 }}>
+                      <span className="bold ellipsis">{h.card.name}</span>
+                      <span className="small muted ellipsis">{h.card.set_name} · {CONDITION_NAMES[h.condition]}</span>
+                      <PrintingBadges edition={h.edition} finish={h.finish} stamp={h.stamp} />
+                      {tag && <span className={`pill ${tag.cls}`} style={{ alignSelf: "flex-start" }}>{tag.text}</span>}
+                    </span>
+                    <span className="stack" style={{ gap: 8, alignItems: "flex-end" }}>
+                      <span className="bold small">{money(estValue(printingPrice(prices.get(h.card.id), h.edition, h.finish), h.condition))}</span>
+                      <span className="check" aria-hidden="true">{sel.has(h.id) && <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3"><path d="m5 12 5 5 9-10" /></svg>}</span>
+                    </span>
+                  </button>
+                </div>
+              );
+            })}
           </div>
+          {items.length > 0 && <p className="tiny muted">Tap a card's picture for details.</p>}
         </>
+      )}
+      {open && (
+        <CardSheet copy={open} owner={owner} prices={prices.get(open.card.id)} selected={sel.has(open.id)} tag={tagOf(open)}
+          onToggle={() => onToggle(open.id)} onClose={() => setOpen(null)} />
       )}
     </section>
   );
@@ -208,10 +228,10 @@ export default function NewTrade() {
       {!ready && <Link to="/profile" className="notice">Confirm your age on your profile before sending a trade.</Link>}
 
       <div className="split">
-      <Side title="You get" whose="Your" items={theirTagged} sel={get} onToggle={(id) => toggle(get, id, setGet)}
+      <Side title="You get" whose="Your" owner={`${other.display_name}'s card`} items={theirTagged} sel={get} onToggle={(id) => toggle(get, id, setGet)}
         prefs={myPrefs} lk={lk} prices={prices} initial={initialFor(theirTagged)}
         empty={`${other.display_name} hasn't listed any cards yet.`} />
-      <Side title="You give" whose="Their" items={myTagged} sel={give} onToggle={(id) => toggle(give, id, setGive)}
+      <Side title="You give" whose="Their" owner="Your card" items={myTagged} sel={give} onToggle={(id) => toggle(give, id, setGive)}
         prefs={theirPrefs} lk={lk} prices={prices} initial={initialFor(myTagged)}
         empty="Your haves list is empty. Add cards from search first." />
       </div>

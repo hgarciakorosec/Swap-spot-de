@@ -58,10 +58,13 @@ function Side(props: {
             <button role="tab" aria-selected={filter === "all"} onClick={() => setFilter("all")}>All · {items.length}</button>
           </div>
           {filter === "prefs" && prefs.length > 1 && (
-            <div className="chips">
-              <button className="chip" aria-pressed={!onePref} onClick={() => setOnePref("")}>All preferences</button>
-              {prefs.map((p) => <button key={p.id} className="chip" aria-pressed={onePref === p.id} onClick={() => setOnePref(p.id)}>{prefLabel(p, lk)}</button>)}
-            </div>
+            <label className="field">
+              <span className="sr-only">Show cards for one preference</span>
+              <select className="select" value={onePref} onChange={(e) => setOnePref(e.target.value)}>
+                <option value="">All {whose.toLowerCase()} preferences ({prefs.length})</option>
+                {prefs.map((p) => <option key={p.id} value={p.id}>{prefLabel(p, lk)}</option>)}
+              </select>
+            </label>
           )}
           {filter === "prefs" && prefs.length === 0 && <p className="small muted">{whose === "Their" ? "They haven't" : "You haven't"} set any era or set preferences.</p>}
           {shown.length === 0 && filter !== "all" && <p className="small muted">Nothing here. Try another filter.</p>}
@@ -218,11 +221,16 @@ export default function NewTrade() {
       </Link>
 
       {theirPrefs.length > 0 && (
-        <div className="card stack" style={{ gap: 8 }}>
-          <span className="small bold">{other.display_name} is also open to</span>
-          <div className="chips">{theirPrefs.map((p) => <span key={p.id} className="pill blue">{prefLabel(p, lk)}</span>)}</div>
-          <span className="tiny muted">Cards you have from these are marked below so you can suggest them.</span>
-        </div>
+        <details className="card prefs-fold">
+          <summary className="between">
+            <span className="small"><b>{other.display_name} is also open to</b> {theirPrefs.length} favorite{theirPrefs.length === 1 ? "" : "s"}</span>
+            <svg className="fold-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+          </summary>
+          <div className="stack" style={{ gap: 8, marginTop: 10 }}>
+            <div className="chips">{theirPrefs.map((p) => <span key={p.id} className="pill blue">{prefLabel(p, lk)}</span>)}</div>
+            <span className="tiny muted">Cards you have that fit these are marked under You give. Pick "Their prefs" there to see them.</span>
+          </div>
+        </details>
       )}
 
       {!ready && <Link to="/profile" className="notice">Confirm your age on your profile before sending a trade.</Link>}

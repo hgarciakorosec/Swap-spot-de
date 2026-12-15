@@ -8,20 +8,66 @@ type Result = Card & { market: number | null };
 type Answer = { cards: Result[]; total: number; page: number; pageSize: number; source: string; illustrator?: string | null };
 /** artist: show one illustrator's cards. mode "name": the words are a card name even if they match an illustrator. */
 type Opts = { artist?: string; mode?: "name" };
+type SortBy = "newest" | "oldest" | "price";
+
+/** The last results, kept so Back from a card returns to the same list instead of searching again. */
+type Saved = {
+  key: string; at: number; q: string; opts: Opts; term: string; illustrator: string | null;
+  results: Result[]; total: number; page: number; hasMore: boolean; setFilter: string; sort: SortBy; scroll: number;
+};
+const STORE = "swapspot-last-search";
+const KEEP_MS = 30 * 60 * 1000;
+let memo: Saved | null = null;
+function readSaved(key: string): Saved | null {
+  let s = memo;
+  if (!s) { try { const raw = sessionStorage.getItem(STORE); s = raw ? JSON.parse(raw) as Saved : null; } catch { s = null; } }
+  return s && s.key === key && Date.now() - s.at < KEEP_MS ? s : null;
+}
+function writeSaved(s: Saved) {
+  memo = s;
+  try { sessionStorage.setItem(STORE, JSON.stringify(s)); } catch { /* storage full or blocked: memory copy still works */ }
+}
 
 export default function Search() {
   const [params, setParams] = useSearchParams();
-  const [q, setQ] = useState(params.get("q") ?? params.get("artist") ?? "");
-  const [opts, setOpts] = useState<Opts>({});
-  const lastKey = useRef("");
-  const [illustrator, setIllustrator] = useState<string | null>(null);
-  const [term, setTerm] = useState("");
-  const [results, setResults] = useState<Result[] | null>(null);
-  const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
-  const [hasMore, setHasMore] = useState(false);
-  const [setFilter, setSetFilter] = useState("");
-  const [sort, setSort] = useState<"newest" | "oldest" | "price">("newest");
+  const [saved] = useState(() => readSaved(params.toString()));
+  const [q, setQ] = useState(saved?.q ?? params.get("q") ?? params.get("artist") ?? "");
+  const [opts, setOpts] = useState<Opts>(saved?.opts ?? {});
+  const lastKey = useRef(saved?.key ?? "");
+  const [illustrator, setIllustrator] = useState<string | null>(saved?.illustrator ?? null);
+  const [term, setTerm] = useState(saved?.term ?? "");
+  const [results, setResults] = useState<Result[] | null>(saved?.results ?? null);
+  const [total, setTotal] = useState(saved?.total ?? 0);
+  const [page, setPage] = useState(saved?.page ?? 1);
+  const [hasMore, setHasMore] = useState(saved?.hasMore ?? false);
+  const [setFilter, setSetFilter] = useState(saved?.setFilter ?? "");
+  const [sort, setSort] = useState<SortBy>(saved?.sort ?? "newest");
+  const scrollY = useRef(saved?.scroll ?? 0);
+
+  // Coming back to the same search: put the page back where it was (after the app's own scroll-to-top)
+  useEffect(() => {
+    if (!saved?.scroll) return;
+    const t = window.setTimeout(() => window.scrollTo(0, saved.scroll), 30);
+    return () => window.clearTimeout(t);
+  }, [saved]);
+
+  // Remember how far down the list the reader was
+  useEffect(() => {
+    const onScroll = () => { scrollY.current = window.scrollY; };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  // Keep the latest results, filters and scroll so Back can restore them
+  const snapshot = useRef<Omit<Saved, "scroll" | "at"> | null>(null);
+  useEffect(() => {
+    if (!results || !lastKey.current) { snapshot.current = null; return; }
+    snapshot.current = { key: lastKey.current, q, opts, term, illustrator, results, total, page, hasMore, setFilter, sort };
+    writeSaved({ ...snapshot.current, scroll: scrollY.current, at: Date.now() });
+  }, [results, total, page, hasMore, setFilter, sort, illustrator, term]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => {
+    if (snapshot.current) writeSaved({ ...snapshot.current, scroll: scrollY.current, at: Date.now() });
+  }, []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -94,7 +140,7 @@ export default function Search() {
       <form onSubmit={(e) => run(e)} className="row" role="search">
         <label className="grow">
           <span className="sr-only">Pokémon, card name or illustrator</span>
-          <input className="input" type="search" placeholder="Pokémon, card or illustrator" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+          <input className="input" type="search" placeholder="Pokémon, card or illustrator" value={q} onChange={(e) => setQ(e.target.value)} autoFocus={!saved} />
         </label>
         <button className="btn" disabled={busy || q.trim().length < 2}>{busy && !loaded ? "…" : "Search"}</button>
       </form>

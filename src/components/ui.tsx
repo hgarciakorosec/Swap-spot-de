@@ -1,4 +1,5 @@
 import { NavLink, Link, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useTradeUpdates } from "../lib/tradeUpdates";
 import { TourProvider, useTour } from "./Tour";
 import { useEffect, useState, type ReactNode } from "react";
 import { supabase } from "../lib/supabase";
@@ -79,6 +80,7 @@ function HelpButton() {
 
 function LayoutInner() {
   const requests = useIncomingRequests();
+  const tradeNews = useTradeUpdates().size;
   const loc = useLocation();
   const isTop = TOP_LEVEL.includes(loc.pathname);
   // Each new page starts at the top
@@ -100,7 +102,9 @@ function LayoutInner() {
       <nav className="nav" aria-label="Main">
         <NavLink to="/" end><Icon name="home" /><span>Home</span></NavLink>
         <NavLink to="/binder"><Icon name="binder" /><span>Binder</span></NavLink>
-        <NavLink to="/trades"><Icon name="trades" /><span>Trades</span></NavLink>
+        <NavLink to="/trades" aria-label={tradeNews ? `Trades, ${tradeNews} with updates` : "Trades"}>
+          <Icon name="trades" /><span>Trades</span>{tradeNews > 0 && <span className="nav-badge" aria-hidden="true">{tradeNews}</span>}
+        </NavLink>
         <NavLink to="/friends" aria-label={requests ? `Friends, ${requests} new requests` : "Friends"}>
           <Icon name="friends" /><span>Friends</span>{requests > 0 && <span className="nav-badge" aria-hidden="true">{requests}</span>}
         </NavLink>

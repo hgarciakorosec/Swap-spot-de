@@ -467,3 +467,7 @@ h2 { font-weight: 700; }
 .switch[aria-checked="true"] .switch-knob { transform: translateX(22px); }
 .switch:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .switch, .switch-knob { transition: none; } }
+
+/* Trades with something new */
+.has-news { border-color: rgba(255, 215, 106, .55); box-shadow: var(--glass-shine), 0 0 0 1px rgba(255, 215, 106, .35), var(--glass-shadow); }
+.news-dot { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 10px; background: var(--gold); color: #0a0e1c; font-size: 11px; font-weight: 800; }

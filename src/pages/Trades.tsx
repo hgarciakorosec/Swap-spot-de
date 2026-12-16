@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTradeUpdates } from "../lib/tradeUpdates";
 import { Link } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
@@ -31,6 +32,7 @@ export const when = (iso: string | null) =>
 export default function Trades() {
   const { profile } = useAuth();
   const [rows, setRows] = useState<TradeRow[] | null>(null);
+  const news = useTradeUpdates();
 
   useEffect(() => {
     if (!profile) return;
@@ -47,11 +49,13 @@ export default function Trades() {
     const other = mineProposed ? t.recipient : t.proposer;
     const otherId = mineProposed ? t.recipient_id : t.proposer_id;
     const needsMe = t.status === "proposed" && !mineProposed;
+    const isNew = news.has(t.id);
     return (
-      <Link to={`/trades/${t.id}`} className="card row" style={{ color: "var(--ink)" }}>
+      <Link to={`/trades/${t.id}`} className={`card row ${isNew ? "has-news" : ""}`} style={{ color: "var(--ink)" }}
+        aria-label={isNew ? `${other?.display_name ?? "Trader"}, updated` : undefined}>
         <Avatar name={other?.display_name ?? "Trader"} id={otherId} size={40} />
         <div className="grow stack" style={{ gap: 2 }}>
-          <span className="bold">{other?.display_name ?? "Trader"}</span>
+          <span className="bold row" style={{ gap: 8 }}>{other?.display_name ?? "Trader"}{isNew && <span className="news-dot">New</span>}</span>
           <span className="small muted ellipsis">{t.spot ? `${t.spot.name} · ` : ""}{when(t.meetup_at)}</span>
         </div>
         <span className={`pill ${needsMe ? "gold" : STATUS[t.status].cls}`}>

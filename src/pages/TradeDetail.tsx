@@ -44,6 +44,8 @@ export default function TradeDetail() {
       "spot:meetup_spots!trades_meetup_spot_id_fkey(name, kind, address, town, phone, hours_note)").eq("id", id).maybeSingle();
     setTrade(data as unknown as Trade | null);
     if (!data) return;
+    // Opening (and keeping open) a trade marks its updates as seen, which clears the menu badge
+    supabase.rpc("mark_trade_seen", { p_trade: id }).then(() => {});
     const [{ data: it }, { data: m }, { data: r }] = await Promise.all([
       supabase.from("trade_items").select("id, owner_id, condition, quantity, est_value, edition, finish, stamp, card:cards(*)").eq("trade_id", id),
       supabase.from("trade_messages").select("id, sender_id, body, created_at").eq("trade_id", id).order("created_at"),

@@ -119,6 +119,8 @@ export default function Profile() {
         <Reviews userId={profile.id} />
       </section>
 
+      <EmailSwitch />
+
       <section className="card between">
         <div className="stack" style={{ gap: 2 }}>
           <span className="bold">New here or need a refresher?</span>
@@ -132,5 +134,37 @@ export default function Profile() {
         <button className="btn ghost small" onClick={() => supabase.auth.signOut()}>Sign out</button>
       </div>
     </>
+  );
+}
+
+/** On/off for trade emails (new offers, accepted, meetup set, and so on). */
+function EmailSwitch() {
+  const { profile, refreshProfile } = useAuth();
+  const [on, setOn] = useState(profile?.email_trades ?? true);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { setOn(profile?.email_trades ?? true); }, [profile?.email_trades]);
+  if (!profile) return null;
+  async function flip() {
+    const next = !on;
+    setOn(next); setBusy(true); setErr(null);
+    const { error } = await supabase.from("profiles").update({ email_trades: next }).eq("id", profile!.id);
+    setBusy(false);
+    if (error) { setOn(!next); setErr("Couldn't save that. Try again."); return; }
+    refreshProfile();
+  }
+  return (
+    <section className="card stack" style={{ gap: 8 }}>
+      <div className="between">
+        <div className="stack" style={{ gap: 2 }}>
+          <span className="bold" id="email-switch-label">Email me about trades</span>
+          <span className="small muted">New offers, accepted or declined trades, and meetup plans. Sent to the email you sign in with.</span>
+        </div>
+        <button type="button" role="switch" aria-checked={on} aria-labelledby="email-switch-label" className="switch" onClick={flip} disabled={busy}>
+          <span className="switch-knob" aria-hidden="true" />
+        </button>
+      </div>
+      <ErrorBox message={err} />
+    </section>
   );
 }

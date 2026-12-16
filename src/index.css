@@ -459,3 +459,11 @@ h2 { font-weight: 700; }
   .browse-split .binder-panel { display: flex; }
   .tray { max-width: 720px; margin: 0 auto; width: 100%; }
 }
+
+/* On/off switch */
+.switch { position: relative; width: 56px; height: 34px; flex-shrink: 0; border-radius: 17px; border: 1px solid var(--glass-edge); background: rgba(255,255,255,.18); cursor: pointer; padding: 0; transition: background .2s; margin-left: 12px; }
+.switch[aria-checked="true"] { background: #2ecc71; border-color: rgba(255,255,255,.4); }
+.switch-knob { position: absolute; top: 3px; left: 3px; width: 26px; height: 26px; border-radius: 13px; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.35); transition: transform .2s; }
+.switch[aria-checked="true"] .switch-knob { transform: translateX(22px); }
+.switch:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .switch, .switch-knob { transition: none; } }

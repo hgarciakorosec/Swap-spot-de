@@ -19,6 +19,7 @@ export type Profile = {
   id: string; display_name: string; town: string | null; county: County | null;
   is_adult: boolean; guardian_consent: boolean; username: string; preferred_spot_id: string | null;
   tour_done_at?: string | null;
+  email_trades?: boolean;
 };
 
 export type TradeStatus = "proposed" | "accepted" | "declined" | "cancelled" | "completed" | "disputed";

@@ -122,6 +122,41 @@ async function fromTcgdex(filter: string, page: number): Promise<{ cards: CardRo
   return { cards, prices, total: (page - 1) * 60 + cards.length + (more ? 1 : 0), more };
 }
 
+// The main feed sometimes lists brand-new cards before it has prices for them.
+// The backup feed (tcgdex) often has the same card, under its own set id, with TCGplayer prices.
+let tcgdexSets: Map<string, string> | null = null;
+async function tcgdexSetIdFor(setName: string): Promise<string | null> {
+  if (!tcgdexSets) {
+    try {
+      const r = await fetch("https://api.tcgdex.net/v2/en/sets", { signal: AbortSignal.timeout(10000) });
+      const list = r.ok ? ((await r.json()) as Array<{ id: string; name: string }>) : [];
+      tcgdexSets = new Map(list.map((s) => [s.name.toLowerCase(), s.id]));
+    } catch (_) { tcgdexSets = new Map(); }
+  }
+  return tcgdexSets.get(setName.toLowerCase()) ?? null;
+}
+async function pricesFromTwins(cards: Array<{ id: string; set_name: string; number: string }>): Promise<PriceRow[]> {
+  const out: PriceRow[] = [];
+  await Promise.all(cards.slice(0, 20).map(async (c) => {
+    const sid = await tcgdexSetIdFor(c.set_name);
+    if (!sid) return;
+    for (const n of [...new Set([c.number, c.number.padStart(3, "0")])]) {
+      try {
+        const r = await fetch(`https://api.tcgdex.net/v2/en/cards/${encodeURIComponent(`${sid}-${n}`)}`, { signal: AbortSignal.timeout(10000) });
+        if (!r.ok) continue;
+        const t = await r.json();
+        for (const [variant, p] of Object.entries(t?.pricing?.tcgplayer ?? {})) {
+          if (!p || typeof p !== "object") continue;
+          const v = p as Record<string, unknown>;
+          out.push({ card_id: c.id, variant, low: num(v.lowPrice), mid: num(v.midPrice), market: num(v.marketPrice), high: num(v.highPrice), source: "tcgdex.dev" });
+        }
+        return;
+      } catch (_) { /* try the next number form */ }
+    }
+  }));
+  return out;
+}
+
 /** Is the search term an illustrator's name (or one word of it, like "Arita")? */
 async function findIllustrator(admin: ReturnType<typeof createClient>, term: string): Promise<string | null> {
   const t = term.toLowerCase().replace(/\s+/g, " ").trim();
@@ -163,6 +198,18 @@ Deno.serve(async (req) => {
       source = "tcgdex.dev";
       const nameOnly = term.replace(/(?:#\s*)?[a-z]{0,4}\d{1,4}[a-z]?\s*(?:\/\s*[a-z]{0,4}\d{1,4})?$/i, "").trim() || term;
       result = await fromTcgdex(illustrator ? `illustrator=eq:${encodeURIComponent(illustrator)}` : `name=${encodeURIComponent(nameOnly)}`, page);
+    }
+    if (source === "pokemontcg.io") {
+      const priced = new Set(result.prices.filter((p) => p.market != null).map((p) => p.card_id));
+      result.prices.push(...await pricesFromTwins(result.cards.filter((c) => !priced.has(c.id))));
+    }
+    { // one row per card and printing, preferring a row that has a price
+      const uniq = new Map<string, PriceRow>();
+      for (const p of result.prices) {
+        const k = `${p.card_id}|${p.variant}`, cur = uniq.get(k);
+        if (!cur || (cur.market == null && p.market != null)) uniq.set(k, p);
+      }
+      result.prices = [...uniq.values()];
     }
     // Keep TCG Pocket (digital-only) cards out of a physical trading app
     result.cards = result.cards.filter((c) => !DIGITAL.test(c.id));

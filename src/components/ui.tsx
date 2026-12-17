@@ -1,4 +1,5 @@
 import { NavLink, Link, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { AgreementGate } from "./Agreement";
 import { useTradeUpdates } from "../lib/tradeUpdates";
 import { TourProvider, useTour } from "./Tour";
 import { useEffect, useState, type ReactNode } from "react";
@@ -68,7 +69,7 @@ function BackButton() {
 }
 
 export function Layout() {
-  return <TourProvider><LayoutInner /></TourProvider>;
+  return <AgreementGate><TourProvider><LayoutInner /></TourProvider></AgreementGate>;
 }
 
 function HelpButton() {

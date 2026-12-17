@@ -471,3 +471,11 @@ h2 { font-weight: 700; }
 /* Trades with something new */
 .has-news { border-color: rgba(255, 215, 106, .55); box-shadow: var(--glass-shine), 0 0 0 1px rgba(255, 215, 106, .35), var(--glass-shadow); }
 .news-dot { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 10px; background: var(--gold); color: #0a0e1c; font-size: 11px; font-weight: 800; }
+
+/* Trade at your own risk agreement */
+.agree-backdrop { z-index: 130; align-items: center; }
+.agree { max-width: 560px; }
+.agree-point { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border-radius: 18px; border: 1px solid var(--glass-edge); background: rgba(255,255,255,.05); cursor: pointer; }
+.agree-point.on { border-color: var(--link); background: var(--glass-hi); }
+.agree-point input { width: 24px; height: 24px; margin: 2px 0 0; flex-shrink: 0; accent-color: #2f6bff; cursor: pointer; }
+.agree-point input:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }

@@ -4,6 +4,7 @@ import { useAuth } from "../lib/auth";
 import { COUNTIES, SPOT_KIND, type County, type Spot } from "../lib/types";
 import { ErrorBox } from "../components/ui";
 import { useTour } from "../components/Tour";
+import { AgreementRecord } from "../components/Agreement";
 import { Reviews } from "./Trader";
 import { PreferencesEditor } from "../components/Preferences";
 import { cleanUsername, friendlyError, USERNAME_RE } from "../lib/friends";
@@ -120,6 +121,8 @@ export default function Profile() {
       </section>
 
       <EmailSwitch />
+
+      <AgreementRecord />
 
       <section className="card between">
         <div className="stack" style={{ gap: 2 }}>

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { BlockedList, DeleteAccount } from "../components/Safety";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
 import { COUNTIES, SPOT_KIND, type County, type Spot } from "../lib/types";
@@ -124,6 +125,8 @@ export default function Profile() {
 
       <AgreementRecord />
 
+      <BlockedList />
+
       <section className="card between">
         <div className="stack" style={{ gap: 2 }}>
           <span className="bold">New here or need a refresher?</span>
@@ -135,6 +138,7 @@ export default function Profile() {
       <div className="stack" style={{ alignItems: "center" }}>
         <span className="tiny muted">Signed in as {session?.user.email}</span>
         <button className="btn ghost small" onClick={() => supabase.auth.signOut()}>Sign out</button>
+        <DeleteAccount />
       </div>
     </>
   );

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { BlockButton, ReportButton } from "../components/Safety";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../lib/auth";
@@ -88,7 +89,7 @@ export default function TradeDetail() {
   if (trade === null || !profile) return <div className="empty">Trade not found.</div>;
 
   const iAmProposer = trade.proposer_id === profile.id;
-  const otherName = (iAmProposer ? trade.recipient : trade.proposer)?.display_name ?? "Trader";
+  const otherName = (iAmProposer ? trade.recipient : trade.proposer)?.display_name ?? "Deleted trader";
   const otherId = iAmProposer ? trade.recipient_id : trade.proposer_id;
   const myCheckIn = iAmProposer ? trade.proposer_checked_in_at : trade.recipient_checked_in_at;
   const theirCheckIn = iAmProposer ? trade.recipient_checked_in_at : trade.proposer_checked_in_at;
@@ -219,7 +220,14 @@ export default function TradeDetail() {
         <h2>Messages</h2>
         <div className="card chat">
           {msgs.length === 0 && <p className="small muted">No messages yet.</p>}
-          {msgs.map((m) => <div key={m.id} className={`msg ${m.sender_id === profile.id ? "mine" : ""}`}>{m.body}</div>)}
+          {msgs.map((m) => m.sender_id === profile.id
+            ? <div key={m.id} className="msg mine">{m.body}</div>
+            : (
+              <div key={m.id} className="stack" style={{ gap: 2, alignItems: "flex-start" }}>
+                <div className="msg">{m.body}</div>
+                <ReportButton kind="message" targetUserId={m.sender_id} targetId={m.id} name={otherName} label="Report" className="linkbtn tiny msg-report" />
+              </div>
+            ))}
           <div ref={chatEnd} />
         </div>
         {["proposed", "accepted", "completed", "disputed"].includes(trade.status) && (
@@ -231,6 +239,12 @@ export default function TradeDetail() {
           </form>
         )}
         <p className="tiny muted">Keep chats about the trade. Never share your address, school, or phone number.</p>
+        {otherId && (
+          <div className="row" style={{ gap: 16 }}>
+            <ReportButton kind="trade" targetUserId={otherId} targetId={id} name={otherName} label="Report a problem with this trade" />
+            <BlockButton userId={otherId} name={otherName} className="linkbtn tiny" />
+          </div>
+        )}
       </section>
     </>
   );

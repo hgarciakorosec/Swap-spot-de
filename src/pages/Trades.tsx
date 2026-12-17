@@ -52,10 +52,10 @@ export default function Trades() {
     const isNew = news.has(t.id);
     return (
       <Link to={`/trades/${t.id}`} className={`card row ${isNew ? "has-news" : ""}`} style={{ color: "var(--ink)" }}
-        aria-label={isNew ? `${other?.display_name ?? "Trader"}, updated` : undefined}>
-        <Avatar name={other?.display_name ?? "Trader"} id={otherId} size={40} />
+        aria-label={isNew ? `${other?.display_name ?? "Deleted trader"}, updated` : undefined}>
+        <Avatar name={other?.display_name ?? "Deleted trader"} id={otherId} size={40} />
         <div className="grow stack" style={{ gap: 2 }}>
-          <span className="bold row" style={{ gap: 8 }}>{other?.display_name ?? "Trader"}{isNew && <span className="news-dot">New</span>}</span>
+          <span className="bold row" style={{ gap: 8 }}>{other?.display_name ?? "Deleted trader"}{isNew && <span className="news-dot">New</span>}</span>
           <span className="small muted ellipsis">{t.spot ? `${t.spot.name} · ` : ""}{when(t.meetup_at)}</span>
         </div>
         <span className={`pill ${needsMe ? "gold" : STATUS[t.status].cls}`}>
